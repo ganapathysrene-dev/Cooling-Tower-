@@ -71,6 +71,13 @@
     .f .u { font: 12px var(--sans); color: var(--dim); min-width: 18px; }
     select { padding: 7px 6px; border: 1px solid var(--line); border-radius: 2px; font: 12px var(--mono); background: #fff; color: var(--ink); cursor: pointer; }
     .f select { flex-shrink: 0; width: 84px; }
+    .modebox { display: grid; gap: 10px; padding: 12px; margin-bottom: 14px; background: var(--bg); border: 1px dashed var(--line); border-radius: 2px; }
+    .mode-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+    .mode-l { display: flex; align-items: center; gap: 6px; }
+    .mode-row select { max-width: 100%; }
+    .fields[hidden] { display: none; }
+    .f input:disabled { background: var(--soft); color: var(--dim); cursor: not-allowed; }
+    .calc { font: 11px var(--sans); color: var(--clay); margin-left: 2px; }
     .err { background: #fce4d6; border: 1px solid var(--red); color: var(--red); padding: 9px 12px; font: 13px var(--sans); border-radius: 2px; margin-top: 12px; }
     .err:empty { display: none; }
     .warning { background: #fce4d6; border: 1px solid var(--red); color: var(--red); padding: 10px 14px; font: 13px var(--sans); border-radius: 2px; margin-top: 12px; }
@@ -197,7 +204,18 @@
       <div class="grid">
         <div class="panel zone">
           <div class="ptitle">Design point</div>
+          <div class="modebox no-print">
+            <div class="mode-row"><span class="mode-l">Water flow from<!--ib:flowmode--></span>
+              <div class="seg" id="flowModeSeg"><button type="button" data-v="flow" class="on">Flow input</button><button type="button" data-v="heat">Heat load</button></div></div>
+            <div class="mode-row"><span class="mode-l">L/G from<!--ib:lgmode--></span>
+              <div class="seg" id="lgModeSeg"><button type="button" data-v="direct" class="on">Direct input</button><button type="button" data-v="air">Air flow</button></div></div>
+            <div class="mode-row"><span class="mode-l">Air volume measured at<!--ib:basis--></span>
+              <select id="airBasis"><option value="out">Fan outlet (induced draft)</option><option value="in">Air inlet (forced draft)</option></select></div>
+          </div>
+          <div class="fields" id="heatFields" hidden style="margin-bottom:14px"></div>
+          <div class="fields" id="airFields" hidden style="margin-bottom:14px"></div>
           <div class="fields" id="merkelFields"></div>
+          <div class="warning" id="lgWarn"></div>
           <div class="err" id="merkelErr"></div>
           <div class="explain" hidden></div>
         </div>
@@ -210,6 +228,9 @@
             <div class="stat sky"><div class="stat-label">Hot water<!--ib:hwt--></div><div class="stat-line" id="o-th"></div></div>
             <div class="stat gold"><div class="stat-label">Min. driving Δh<!--ib:mindh--></div><div class="stat-line" id="o-dh"></div></div>
             <div class="stat"><div class="stat-label">Site pressure<!--ib:P--></div><div class="stat-line" id="o-p"></div></div>
+            <div class="stat sky"><div class="stat-label">Max feasible L/G<!--ib:maxlg--></div><div class="stat-line"><span class="stat-value" id="maxlg-out">—</span></div></div>
+            <div class="stat water"><div class="stat-label">Dry air flow<!--ib:dryair--></div><div class="stat-line" id="o-am"></div></div>
+            <div class="stat water wide"><div class="stat-label"><span id="airv-label">Air volume at fan outlet</span><!--ib:airvol--></div><div class="stat-line" id="o-av"></div></div>
             <div class="stat clay wide"><div class="stat-label">Heat rejection<!--ib:Q--></div><div class="stat-line" id="o-q"></div><div class="stat-sub" id="o-q-tr"></div></div>
           </div>
           <div id="warnings"></div>
@@ -222,6 +243,13 @@
         <div class="explain" hidden style="margin:0 0 12px"></div>
         <div class="legend" id="demand-legend"></div>
         <div class="chart" id="demand-chart"></div>
+      </div>
+      <div class="chart-box zone">
+        <div class="chart-head"><div class="chart-title">KaV/L vs L/G table<!--ib:maxlg--></div>
+          <button id="lgCsvBtn" class="export-btn sm no-print" type="button">⭳ Export CSV</button></div>
+        <div class="chart-sub" id="lgtbl-sub"></div>
+        <div class="explain" hidden style="margin:0 0 12px"></div>
+        <div class="tbl-wrap"><table><thead id="lgtbl-head"></thead><tbody id="lgtbl-body"></tbody></table></div>
       </div>
       <details>
         <summary>Integration points (Chebyshev)</summary>
@@ -346,6 +374,7 @@
           <li>Air enthalpy rises through the fill: h<sub>a</sub> = h<sub>a,in</sub> + (L/G)·Cp·ΔT<sub>w</sub>. Entering-air enthalpy is the saturated enthalpy at the entering WBT.</li>
           <li>Saturation pressure by Hyland–Wexler. Site pressure from altitude by the standard atmosphere.</li>
           <li>Supply curve KaV/L = C·(L/G)<sup>−m</sup>, with C fitted so supply equals demand at the design point.</li>
+          <li>Heat-load mode: flow (L/s) = Q ÷ (4.18 × range). Air-flow mode: L/G = water mass flow ÷ dry-air mass flow, with water at 995.7 kg/m³. Air volume converts to dry-air mass with v = 0.287042 (T + 273.15)(1 + 1.607858 W) ÷ P (ASHRAE): saturated leaving air at the fan outlet, or air saturated at the entering WBT at the inlet.</li>
           <li>Off-design: fan at full speed, so air flow is fixed and L/G scales with water flow. Range = design range × load fraction ÷ flow fraction.</li>
           <li>Heat rejection Q = flow (L/s) × 4.18 kJ/L·K × range, the same expression the water balance uses. Merkel enthalpy terms use Cp = 4.186 kJ/kg·K.</li>
           <li>Evaporation and blowdown formulas, constants and unit factors are kept exactly as in the reference Excel sheet: 80% of heat removed by evaporation, 860 kcal/h per kW, 560 kcal per litre evaporated. Drift = drift % × circulating flow.</li>
@@ -416,13 +445,15 @@ var U = {
   heat:  {kW:{l:'kW', k:1}, kcalh:{l:'kcal/h', k:859.845}, btuh:{l:'Btu/h', k:3412.14, loc:'en-US'}, MBH:{l:'MBH', k:3.41214, loc:'en-US'},
           TR:{l:'TR', k:1 / 3.51685}, CTt:{l:'CT ton', k:1 / 4.39606}},
   pres:  {kPa:{l:'kPa', k:1}, bar:{l:'bar', k:0.01}, psia:{l:'psia', k:0.1450377}},
-  enth:  {kJ:{l:'kJ/kg', k:1}, Btu:{l:'BTU/lbm', k:0.4299}}
+  enth:  {kJ:{l:'kJ/kg', k:1}, Btu:{l:'BTU/lbm', k:0.4299}},
+  airm:  {kgs:{l:'kg/s', k:1}, kgh:{l:'kg/h', k:3600}, lbh:{l:'lb/h', k:7936.64, loc:'en-US'}},
+  airv:  {m3s:{l:'m³/s', k:1}, m3h:{l:'m³/h', k:3600}, CFM:{l:'CFM', k:2118.88, loc:'en-US'}}
 };
 function toU(dim, u, v){ var x = U[dim][u]; return x.to ? x.to(v) : v * x.k; }
 function frU(dim, u, v){ var x = U[dim][u]; return x.fr ? x.fr(v) : v / x.k; }
 var PRESET = {
-  SI: {temp:'C', dtemp:'C', flow:'Ls', wflow:'Ls', daily:'m3d', alt:'m', heat:'kW', pres:'kPa', enth:'kJ'},
-  IP: {temp:'F', dtemp:'F', flow:'GPM', wflow:'GPM', daily:'gald', alt:'ft', heat:'btuh', pres:'psia', enth:'Btu'}
+  SI: {temp:'C', dtemp:'C', flow:'Ls', wflow:'Ls', daily:'m3d', alt:'m', heat:'kW', pres:'kPa', enth:'kJ', airm:'kgs', airv:'m3s', airin:'v:m3s'},
+  IP: {temp:'F', dtemp:'F', flow:'GPM', wflow:'GPM', daily:'gald', alt:'ft', heat:'btuh', pres:'psia', enth:'Btu', airm:'lbh', airv:'CFM', airin:'v:CFM'}
 };
 
 function $(id){ return document.getElementById(id); }
@@ -479,12 +510,20 @@ var G = {
   hsat:{t:'Saturated air enthalpy', d:'Total heat content of air fully saturated with water vapour at a given temperature, in kJ per kg of dry air: sensible heat of the air plus sensible and latent heat of the vapour. Entering-air enthalpy is taken as the saturated enthalpy at the entering WBT, a standard approximation because lines of constant WBT and constant enthalpy nearly coincide.'},
   counter:{t:'Counterflow', d:'Tower arrangement in which air moves vertically upward against water falling through the fill. Crossflow towers move air horizontally across the falling water and need a different integration. This dashboard assumes counterflow.'},
   nosol:{t:'Infeasible / no solution', d:'A condition where the air line touches the saturation curve inside the fill. The driving force there is zero, so no amount of fill could meet the duty. Charts show it as a gap; results show a dash and a warning.'},
+  flowmode:{t:'Water flow from', d:'Choose whether the circulating flow is entered directly or calculated from the heat to reject: flow (L/s) = Q ÷ (4.18 × range). In heat-load mode the flow field shows the calculated value, here and on the Water balance tab, and it changes when the range changes.'},
+  heatIn:{t:'Heat to reject', d:'Total heat the tower must remove from the condenser water, in kW, kcal/h, Btu/h, MBH, TR or CT tons. For a water-cooled chiller use cooling capacity plus compressor power input. Heat load sets the water flow once the range is chosen; it does not set L/G or KaV/L.'},
+  lgmode:{t:'L/G from', d:'Choose whether L/G is entered directly or calculated from the tower air flow: L/G = water mass flow ÷ dry-air mass flow. Heat load alone cannot fix L/G, because the same duty can run with more air and less fill, or less air and more fill. The air flow comes from the tower or fan datasheet.'},
+  airIn:{t:'Air flow', d:'Air moved through the tower by the fan. Enter it as dry-air mass flow (kg/s, kg/h, lb/h) or as volume (m³/s, m³/h, CFM). Volume is converted to dry-air mass using the specific volume of the air where it is measured, set by "Air volume measured at".'},
+  basis:{t:'Air volume measured at', d:'Where the air volume is stated. Induced-draft towers rate the fan at the outlet, where the leaving air is taken as saturated at the temperature at which its enthalpy equals the entering enthalpy plus the heat picked up. Forced-draft fans sit at the inlet; entering air is taken as saturated at the WBT, which overstates dry-air mass by about 3% when the entering air is hot and dry (35 °C DB / 24 °C WB).'},
+  maxlg:{t:'Maximum feasible L/G', d:'The L/G at which the air line first touches the saturation curve for the given WBT, approach and range. Required KaV/L rises steeply as L/G approaches it, and above it no amount of fill can meet the duty. The KaV/L vs L/G table lists the required KaV/L at each L/G up to this limit.'},
+  dryair:{t:'Dry air flow', d:'Mass flow of dry air through the fill at the L/G in use: water mass flow ÷ L/G, with water at 995.7 kg/m³.'},
+  airvol:{t:'Air volume', d:'Dry air flow × specific volume of the air at the chosen point, v = 0.287042 (T + 273.15)(1 + 1.607858 W) ÷ P in m³ per kg of dry air (ASHRAE). This is the volume the fan must move at that point.'},
   hw:{t:'Hyland–Wexler equation', d:'The ASHRAE correlation for the saturation pressure of water vapour as a function of temperature, used here for every saturated enthalpy.'},
   dtemp:{t:'Temperature difference units', d:'Range and approach are differences, not temperatures, so they convert as 1 °C = 1.8 °F with no 32° offset. A 6 °C range is a 10.8 °F range.'}
 };
 var G_GROUPS = [
-  {t:'Merkel inputs', k:['wbt','approach','range','lg','flow','m','alt']},
-  {t:'Merkel results', k:['kavl','C','cwt','hwt','mindh','P','Q','TR','CTt','supply','cheb']},
+  {t:'Merkel inputs', k:['wbt','approach','range','lg','flow','m','alt','flowmode','heatIn','lgmode','airIn','basis']},
+  {t:'Merkel results', k:['kavl','C','cwt','hwt','mindh','P','maxlg','dryair','airvol','Q','TR','CTt','supply','cheb']},
   {t:'Off-design', k:['offdesign','wbtNow','load','flowPct','cti','fanfull']},
   {t:'Water balance', k:['makeup','evap','blowdown','drift','cycles','daily']},
   {t:'Fan laws', k:['speed','airflow','fanpower','affinity']},
@@ -497,7 +536,9 @@ document.querySelector('.container').innerHTML = document.querySelector('.contai
 /* =================== state (always SI) =================== */
 var S = { twb:24, app:4.5, rng:6, lg:1.2, flow:150, m:0.65, alt:0,
           wbtNow:26, load:100, flowPct:100,
-          cyc:4, drift:0.005, spd:100, fam:'flow', yMode:'app' };
+          cyc:4, drift:0.005, spd:100, fam:'flow', yMode:'app',
+          flowMode:'flow', Qin:3762, lgMode:'direct', basis:'out', airVal:110, airUnit:'v:m3s' };
+var RHOW = 995.7;   // kg/m³, water mass flow for L/G
 
 /* =================== input fields =================== */
 var DEF = {
@@ -513,7 +554,8 @@ var DEF = {
   flowPct:{label:'Water flow',            unit:'%',          min:50,   max:130,   g:'flowPct'},
   cyc:    {label:'Cycles of concentration', unit:'',         min:1.5,  max:10,    g:'cycles'},
   drift:  {label:'Drift loss',            unit:'% circ',     min:0.001,max:0.05,  g:'drift'},
-  spd:    {label:'Fan speed',             unit:'%',          min:20,   max:110,   g:'speed'}
+  spd:    {label:'Fan speed',             unit:'%',          min:20,   max:110,   g:'speed'},
+  Qin:    {label:'Heat to reject',        dim:'heat',  u:'kW', min:10,   max:500000, g:'heatIn'}
 };
 var fieldEls = {};   // key -> [{inp, sel}]
 var bad = {};
@@ -716,6 +758,7 @@ function csvDownload(name, lines){
 }
 
 /* =================== build UI =================== */
+addFields('heatFields', ['Qin'], 'merkelErr');
 addFields('merkelFields', ['twb','app','rng','lg','flow','m','alt'], 'merkelErr');
 addFields('estFields', ['wbtNow','load','flowPct'], 'estErr');
 addFields('waterFields', ['flow','cyc','drift'], 'waterErr');
@@ -727,6 +770,8 @@ addOut('o-dh', 'enth', 'kJ', 2);
 addOut('o-p', 'pres', 'kPa', function(u){ return u === 'kPa' ? 2 : u === 'bar' ? 4 : 3; });
 var heatDec = function(u){ return u === 'TR' || u === 'CTt' ? 1 : 0; };
 addOut('o-q', 'heat', 'kW', heatDec);
+addOut('o-am', 'airm', 'kgs', function(u){ return u === 'kgs' ? 1 : 0; }).after = updateMerkel;
+addOut('o-av', 'airv', 'm3s', function(u){ return u === 'm3s' ? 1 : 0; }).after = updateMerkel;
 addOut('e-app', 'dtemp', 'C', 2);
 addOut('e-cwt', 'temp', 'C', 2);
 addOut('e-hwt', 'temp', 'C', 2);
@@ -736,6 +781,74 @@ var WOPT = ['Ls','Lhr','Lday','GPM','m3hr'];
 ['w-evap','w-blow','w-drift'].forEach(function(id){ var o = addOut(id, 'wflow', 'Ls', 3, WOPT); o.raw = true; });
 var mk = addOut('w-makeup', 'wflow', 'Ls', 3, ['Ls','Lhr','Lday','GPM','m3s','m3hr']); mk.raw = true;
 var dl = addOut('w-daily', 'daily', 'm3d', 2); dl.raw = true;
+
+/* ---- air flow input: value kept in the unit it was entered in (explicit unit tracking) ---- */
+var AIROPT = [['m:kgs','kg/s'],['m:kgh','kg/h'],['m:lbh','lb/h'],['v:m3s','m³/s'],['v:m3h','m³/h'],['v:CFM','CFM']];
+(function(){
+  var wrap = document.createElement('div');
+  wrap.className = 'f';
+  wrap.innerHTML = '<div class="lrow"><label for="in-air">Air flow</label>' + ib('airIn') + '</div>' +
+    '<div class="in"><input id="in-air" type="number" inputmode="decimal" step="any"><select data-dim="airin">' +
+    AIROPT.map(function(o){ return '<option value="' + o[0] + '"' + (o[0] === S.airUnit ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') +
+    '</select></div>';
+  var inp = wrap.querySelector('input'), sel = wrap.querySelector('select');
+  inp.value = String(+S.airVal.toFixed(2));
+  inp.addEventListener('input', function(){
+    var v = parseFloat(inp.value);
+    if (inp.value.trim() === '' || !isFinite(v) || v <= 0){
+      bad.air = 'Air flow must be greater than zero.'; inp.classList.add('bad');
+    } else { delete bad.air; inp.classList.remove('bad'); S.airVal = v; }
+    $('merkelErr').textContent = bad.air ? bad.air + ' Last valid value kept.' : '';
+    update();
+  });
+  sel.addEventListener('change', function(){
+    var parts = sel.value.split(':');
+    // same physical air flow, new unit: convert through the current dry-air mass flow and specific volume
+    var v = parts[0] === 'm' ? toU('airm', parts[1], shared.mAir) : toU('airv', parts[1], shared.mAir * shared.vBasis);
+    S.airVal = v; S.airUnit = sel.value; delete bad.air; inp.classList.remove('bad');
+    inp.value = String(+v.toFixed(parts[1] === 'kgs' || parts[1] === 'm3s' ? 2 : 0));
+    update();
+  });
+  window._airInp = inp;
+  $('airFields').appendChild(wrap);
+})();
+
+function setCalc(k, on){
+  (fieldEls[k] || []).forEach(function(e){
+    e.inp.disabled = on;
+    var lab = e.inp.closest('.f').querySelector('.lrow'), tag = lab.querySelector('.calc');
+    if (on && !tag){ tag = document.createElement('span'); tag.className = 'calc'; tag.textContent = 'calculated'; lab.appendChild(tag); }
+    if (!on && tag) tag.remove();
+    if (on){ delete bad[k]; e.inp.classList.remove('bad'); }
+  });
+}
+function wireMode(id, key, onSwitch){
+  var btns = $(id).querySelectorAll('button');
+  Array.prototype.forEach.call(btns, function(b){
+    b.addEventListener('click', function(){
+      var v = b.getAttribute('data-v');
+      if (S[key] === v) return;
+      S[key] = v;
+      Array.prototype.forEach.call(btns, function(x){ x.classList.toggle('on', x === b); });
+      onSwitch(v); showErrs(); update();
+    });
+  });
+}
+wireMode('flowModeSeg', 'flowMode', function(v){
+  if (v === 'heat'){ S.Qin = heatRejection(S.flow, S.rng); syncField('Qin'); }   // start from the current duty, no jump
+  $('heatFields').hidden = v !== 'heat';
+  setCalc('flow', v === 'heat');
+});
+wireMode('lgModeSeg', 'lgMode', function(v){
+  if (v === 'air'){
+    var parts = S.airUnit.split(':');
+    S.airVal = parts[0] === 'm' ? toU('airm', parts[1], shared.mAir) : toU('airv', parts[1], shared.mAir * shared.vBasis);
+    window._airInp.value = String(+S.airVal.toFixed(2)); delete bad.air; window._airInp.classList.remove('bad');
+  }
+  $('airFields').hidden = v !== 'air';
+  setCalc('lg', v === 'air');
+});
+$('airBasis').addEventListener('change', function(){ S.basis = this.value; update(); });
 
 // chart / table unit selectors
 $('apUnitHost').innerHTML = unitSelect('temp', 'C');
@@ -818,9 +931,46 @@ window.addEventListener('afterprint', function(){ requestAnimationFrame(redrawAl
 
 /* =================== calculations =================== */
 var shared = {};           // design results feeding the other tabs
-var lastApproachExport = null, lastCti = null;
+var lastApproachExport = null, lastCti = null, lastLgTable = null;
 
 function heatRejection(flowLs, rng){ return flowLs * 4.18 * rng; }   // kW, as in the water balance
+
+function specVolSat(T, P){      // m³ per kg dry air, saturated air at T (°C), P (Pa)
+  var pw = pws(T), W = 0.621945 * pw / (P - pw);
+  return 0.287042 * (T + 273.15) * (1 + 1.607858 * W) / (P / 1000);
+}
+function leavingAirT(LG, P){    // saturated leaving air whose enthalpy = entering + heat picked up
+  var h2 = hSat(S.twb, P) + LG * CP * S.rng, lo = S.twb, hi = 90;
+  for (var i = 0; i < 60; i++){ var mid = (lo + hi) / 2; if (hSat(mid, P) < h2) lo = mid; else hi = mid; }
+  return (lo + hi) / 2;
+}
+function vBasisAt(LG, P){ return S.basis === 'in' ? specVolSat(S.twb, P) : specVolSat(leavingAirT(LG, P), P); }
+function maxFeasibleLG(P){
+  function ok(L){ return merkel(S.twb, S.app, S.rng, L, P).minDh > 0; }
+  var lo = 0.01, hi = 20;
+  if (!ok(lo)) return NaN;
+  if (ok(hi)) return hi;
+  for (var i = 0; i < 60; i++){ var mid = (lo + hi) / 2; if (ok(mid)) lo = mid; else hi = mid; }
+  return lo;
+}
+// heat-load and air-flow modes turn flow and L/G into calculated values before anything else runs
+function resolveInputs(){
+  var P = pressureAtAltitude(S.alt);
+  if (S.flowMode === 'heat'){ S.flow = S.Qin / (4.18 * S.rng); syncField('flow'); }
+  var mw = S.flow * RHOW / 1000;
+  if (S.lgMode === 'air'){
+    var parts = S.airUnit.split(':'), lg;
+    if (parts[0] === 'm') lg = mw / frU('airm', parts[1], S.airVal);
+    else {
+      var V = frU('airv', parts[1], S.airVal);
+      lg = S.lg > 0 ? S.lg : 1;
+      for (var i = 0; i < 60; i++){ var n = mw / (V / vBasisAt(lg, P)); if (Math.abs(n - lg) < 1e-10){ lg = n; break; } lg = n; }
+    }
+    S.lg = lg; syncField('lg');
+  }
+  $('lgWarn').textContent = (S.lgMode === 'air' && (S.lg < 0.3 || S.lg > 3))
+    ? 'Calculated L/G is ' + fmt(S.lg, 2) + ', outside the usual 0.3 to 3. Check the air flow value, its unit and where it is measured.' : '';
+}
 function trLine(q, u){
   if (!isFinite(q)) return '';
   var parts = [];
@@ -834,7 +984,11 @@ function updateMerkel(){
   var P = pressureAtAltitude(S.alt);
   var r = merkel(S.twb, S.app, S.rng, S.lg, P);
   var C = r.feasible ? r.KaVL * Math.pow(S.lg, S.m) : NaN;
-  shared = {P:P, KaVL:r.feasible ? r.KaVL : null, C:C, feasible:r.feasible};
+  var mw = S.flow * RHOW / 1000, mAir = mw / S.lg, vB = vBasisAt(S.lg, P), lgMaxF = maxFeasibleLG(P);
+  shared = {P:P, KaVL:r.feasible ? r.KaVL : null, C:C, feasible:r.feasible, mAir:mAir, vBasis:vB, maxLG:lgMaxF};
+  $('maxlg-out').textContent = isFinite(lgMaxF) ? (lgMaxF >= 20 ? '> 20' : lgMaxF.toFixed(3)) : '—';
+  setOut('o-am', mAir); setOut('o-av', mAir * vB);
+  $('airv-label').textContent = S.basis === 'in' ? 'Air volume at air inlet' : 'Air volume at fan outlet';
 
   $('kav-out').textContent = r.feasible ? r.KaVL.toFixed(3) : '—';
   $('c-out').textContent = r.feasible ? C.toFixed(3) : '—';
@@ -866,6 +1020,28 @@ function updateMerkel(){
   drawChart($('demand-chart'), {series:[{name:'Demand', color:'water', pts:dem}, {name:'Supply', color:'clay', dash:true, pts:sup}],
     markers:[{x:S.lg, y:r.KaVL, color:'ink', ring:true}], x0:0.3, x1:lgMax, y0:0, y1:yTop,
     xLabel:'L/G (ratio)', yLabel:'KaV/L', xName:'L/G', xDec:3, yDec:3, aria:'KaV/L demand and supply versus L/G'});
+
+  // KaV/L vs L/G table up to the maximum feasible L/G
+  var amU = outs['o-am'].sel.value, avU = outs['o-av'].sel.value;
+  var lgs = [], top = isFinite(lgMaxF) ? Math.min(lgMaxF, 6) : 3;
+  for (var L = 0.5; L < top - 1e-9; L += 0.1) lgs.push(+L.toFixed(2));
+  if (!lgs.some(function(v){ return Math.abs(v - S.lg) < 1e-6; })) lgs.push(S.lg);
+  lgs.sort(function(a, b){ return a - b; });
+  var lgRows = lgs.map(function(Lg){
+    var k = merkel(S.twb, S.app, S.rng, Lg, P), ma = mw / Lg;
+    return {lg:Lg, kavl:k.feasible ? k.KaVL : NaN, ma:ma, va:ma * vBasisAt(Lg, P), cur:Math.abs(Lg - S.lg) < 1e-6};
+  });
+  if (isFinite(lgMaxF) && lgMaxF < 20){ var mm = mw / lgMaxF; lgRows.push({lg:lgMaxF, kavl:Infinity, ma:mm, va:mm * vBasisAt(lgMaxF, P), pinch:true}); }
+  var basisTxt = S.basis === 'in' ? 'at air inlet' : 'at fan outlet';
+  $('lgtbl-sub').textContent = 'Required KaV/L at each L/G for water flow ' + fmtN(toU('flow', 'Ls', S.flow), 1) + ' L/s (' + fmtN(mw, 1) + ' kg/s). Air volume ' + basisTxt + '. Highlighted row is the L/G in use; the last row is the saturation limit.';
+  $('lgtbl-head').innerHTML = '<tr><th>L/G</th><th>Required KaV/L</th><th>Dry air (' + U.airm[amU].l + ')</th><th>Air volume (' + U.airv[avU].l + ')</th></tr>';
+  $('lgtbl-body').innerHTML = lgRows.map(function(q){
+    var dA = amU === 'kgs' ? 1 : 0, dV = avU === 'm3s' ? 1 : 0;
+    return '<tr' + (q.cur ? ' class="hl"' : '') + '><td>' + q.lg.toFixed(q.pinch ? 3 : 2) + (q.pinch ? ' (max)' : '') + '</td><td>' +
+      (q.pinch ? '∞' : isFinite(q.kavl) ? q.kavl.toFixed(3) : 'infeasible') + '</td><td>' + fmtN(toU('airm', amU, q.ma), dA, U.airm[amU].loc) +
+      '</td><td>' + fmtN(toU('airv', avU, q.va), dV, U.airv[avU].loc) + '</td></tr>';
+  }).join('');
+  lastLgTable = {rows:lgRows, amU:amU, avU:avU, basis:basisTxt, mw:mw};
 }
 
 function updateApproach(){
@@ -969,7 +1145,7 @@ function updateApproach(){
 /* ---- Water balance: evaporation and blowdown exactly as in the original file; drift unit error corrected ---- */
 function updateWater(){
   var flow = S.flow;                         // L/s
-  $('water-ro').innerHTML = 'Range <b>' + fmt(S.rng) + ' °C / ' + fmt(S.rng * 1.8) + ' °F</b> (from Merkel tab) · Heat rejected Q <b>' + fmtN(heatRejection(flow, S.rng), 0) + ' kW</b> ' + trLine(heatRejection(flow, S.rng), 'kW');
+  $('water-ro').innerHTML = 'Range <b>' + fmt(S.rng) + ' °C / ' + fmt(S.rng * 1.8) + ' °F</b> (from Merkel tab) · Heat rejected Q <b>' + fmtN(heatRejection(flow, S.rng), 0) + ' kW</b> ' + trLine(heatRejection(flow, S.rng), 'kW') + (S.flowMode === 'heat' ? ' · Flow calculated from the heat load on the Merkel tab' : '');
 
   // Heat balance method from Excel sheet
   var cp = 4.18;                             // kJ/L.K
@@ -1006,7 +1182,7 @@ function updateFan(){
     aria:'Fan airflow and power versus speed'});
 }
 
-function update(){ updateMerkel(); updateApproach(); updateWater(); updateFan(); }
+function update(){ resolveInputs(); updateMerkel(); updateApproach(); updateWater(); updateFan(); }
 
 // heat unit change on the Merkel tab also refreshes the estimator line
 outs['o-q'].after = function(){ $('o-q-tr').textContent = trLine(outs['o-q'].v, outs['o-q'].sel.value); updateApproach(); };
@@ -1033,6 +1209,19 @@ $('ctiCsvBtn').addEventListener('click', function(){
            ['Entering wet-bulb (' + lastCti.unit + ')'].concat(lastCti.fam.map(function(c){ return 'CWT ' + c.name + ' (' + lastCti.unit + ')'; })).join(',')];
   lastCti.rows.forEach(function(r){ L.push([r.wb.toFixed(2)].concat(r.cwt.map(function(t){ return isFinite(t) ? t.toFixed(2) : ''; })).join(',')); });
   csvDownload('performance-curves.csv', L);
+});
+$('lgCsvBtn').addEventListener('click', function(){
+  if (!lastLgTable){ return; }
+  var t = lastLgTable, L = ['Cooling Tower - Required KaV/L vs L/G',
+    'Generated,' + new Date().toISOString().slice(0, 19).replace('T', ' '), '',
+    'Entering wet-bulb (°C),' + S.twb.toFixed(2), 'Approach (°C),' + S.app.toFixed(2), 'Range (°C),' + S.rng.toFixed(2),
+    'Water flow (L/s),' + S.flow.toFixed(2), 'Air volume basis,' + t.basis, '',
+    ['L/G', 'Required KaV/L', 'Dry air (' + U.airm[t.amU].l + ')', 'Air volume (' + U.airv[t.avU].l + ')'].join(',')];
+  t.rows.forEach(function(q){
+    L.push([q.lg.toFixed(3), q.pinch ? 'saturation limit' : (isFinite(q.kavl) ? q.kavl.toFixed(3) : 'infeasible'),
+            toU('airm', t.amU, q.ma).toFixed(2), toU('airv', t.avU, q.va).toFixed(2)].join(','));
+  });
+  csvDownload('kavl-vs-lg.csv', L);
 });
 $('ctiTblBtn').addEventListener('click', function(){
   var w = $('ctiTblWrap'); w.hidden = !w.hidden; this.textContent = w.hidden ? 'Show table' : 'Hide table';
