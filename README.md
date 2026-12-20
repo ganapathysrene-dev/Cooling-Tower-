@@ -8,7 +8,7 @@ Live version: https://ganapathysrene-dev.github.io/Cooling-Tower-/
 
 - **Merkel tab:** required KaV/L by Chebyshev four-point integration, cold and hot water temperatures, minimum enthalpy driving force, heat rejection in kW, TR and CT tons, and the demand and supply curves against L/G.
 - **Approach vs WB tab:** approach and cold water temperature at any wet-bulb, heat load and water flow; approach against wet-bulb with a data table and CSV export; manufacturer-style performance curves at 90/100/110% flow or 80/100/120% load.
-- **Water balance tab:** evaporation, blowdown, drift and make-up, using the formulas of the reference Excel sheet.
+- **Water balance tab:** evaporation and blowdown using the formulas of the reference Excel sheet, drift as a percentage of circulating flow, and total make-up.
 - **Fan laws tab:** airflow and fan power against fan speed.
 - **Glossary tab:** definitions of every term. The same entries open in place from the i button beside each field.
 
@@ -38,7 +38,7 @@ Results are estimates for study and preliminary sizing, not certified selections
 
 ## Publishing an update
 
-Replace `index.html`, then change `CACHE_VERSION` in `sw.js` (for example from `cooling-tower-v4` to `cooling-tower-v5`). Without that change, phones that already installed the app keep showing the old copy.
+Replace `index.html`, then change `CACHE_VERSION` in `sw.js` (for example from `cooling-tower-v5` to `cooling-tower-v6`). Without that change, phones that already installed the app keep showing the old copy.
 
 ## Author
 

@@ -348,7 +348,7 @@
           <li>Supply curve KaV/L = C·(L/G)<sup>−m</sup>, with C fitted so supply equals demand at the design point.</li>
           <li>Off-design: fan at full speed, so air flow is fixed and L/G scales with water flow. Range = design range × load fraction ÷ flow fraction.</li>
           <li>Heat rejection Q = flow (L/s) × 4.18 kJ/L·K × range, the same expression the water balance uses. Merkel enthalpy terms use Cp = 4.186 kJ/kg·K.</li>
-          <li>Water balance formulas, constants and unit factors are kept exactly as in the reference Excel sheet: 80% of heat removed by evaporation, 860 kcal/h per kW, 560 kcal per litre evaporated.</li>
+          <li>Evaporation and blowdown formulas, constants and unit factors are kept exactly as in the reference Excel sheet: 80% of heat removed by evaporation, 860 kcal/h per kW, 560 kcal per litre evaporated. Drift = drift % × circulating flow.</li>
           <li>All calculations run in SI; unit selections change only what is entered and displayed. Range and approach convert as temperature differences (1 °C = 1.8 °F, no offset).</li>
         </ul>
       </div>
@@ -466,7 +466,7 @@ var G = {
   evap:{t:'Evaporation', d:'Water lost as vapour, the mechanism that cools the rest. Calculated as in the reference sheet: Q × 80% × 860 ÷ 560 litres per hour, with Q in kW, 80% the share of heat removed by evaporation (the rest leaves as sensible heat to the air), 860 kcal/h per kW and 560 kcal per litre evaporated.'},
   cycles:{t:'Cycles of concentration', d:'Ratio of dissolved solids in the circulating water to those in the make-up water. Evaporation leaves solids behind; higher cycles mean less blowdown but more scaling and corrosion risk. The limit is set by water treatment and make-up water quality.'},
   blowdown:{t:'Blowdown', d:'Water deliberately drained from the basin to hold dissolved solids at the chosen cycles. Calculated as evaporation ÷ (cycles − 1).'},
-  drift:{t:'Drift', d:'Water carried out of the tower as droplets in the discharge air, set by the drift eliminator design and quoted as a percentage of circulating flow. The input is that percentage; the drift result follows the reference sheet\'s formula.'},
+  drift:{t:'Drift', d:'Water carried out of the tower as droplets in the discharge air, set by the drift eliminator design and quoted as a percentage of circulating flow. Drift = drift % × circulating flow.'},
   makeup:{t:'Make-up', d:'Fresh water added to replace everything that leaves: make-up = evaporation + blowdown + drift.'},
   daily:{t:'Make-up (daily)', d:'Make-up expressed per day, for water budgets and supply contracts. MLD is million litres per day.'},
   speed:{t:'Fan speed', d:'Fan rotational speed as a percentage of design, typically set by a variable frequency drive (VFD).'},
@@ -966,7 +966,7 @@ function updateApproach(){
   lastCti = {unit:cl, fam:fam, rows:ctiRows, mode:S.fam};
 }
 
-/* ---- Water balance: formulas, constants and unit factors exactly as in the original file ---- */
+/* ---- Water balance: evaporation and blowdown exactly as in the original file; drift unit error corrected ---- */
 function updateWater(){
   var flow = S.flow;                         // L/s
   $('water-ro').innerHTML = 'Range <b>' + fmt(S.rng) + ' °C / ' + fmt(S.rng * 1.8) + ' °F</b> (from Merkel tab) · Heat rejected Q <b>' + fmtN(heatRejection(flow, S.rng), 0) + ' kW</b> ' + trLine(heatRejection(flow, S.rng), 'kW');
@@ -983,8 +983,8 @@ function updateWater(){
   var evapLperSec = evapLperHr / 3600;       // L/s
   var blowdownLperHr = S.cyc > 1 ? evapLperHr / (S.cyc - 1) : 0;
   var blowdownLperSec = blowdownLperHr / 3600;
-  var driftLperHr = (S.drift / 100) * flow;  // per Excel's formula convention
-  var driftLperSec = driftLperHr / 3600;
+  var driftLperSec = (S.drift / 100) * flow; // drift % of circulating flow (L/s) gives L/s directly
+  var driftLperHr = driftLperSec * 3600;
   var makeupLperSec = evapLperSec + blowdownLperSec + driftLperSec;
   var makeupM3perDay = makeupLperSec * 86400 / 1000;
 
