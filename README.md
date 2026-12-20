@@ -1,2 +1,45 @@
-# Cooling-Tower-
-Cooling Tower performance chart 
+# Cooling tower performance dashboard
+
+A single-file web app for cooling tower thermal calculations, based on the Merkel method in ASHRAE Handbook, HVAC Systems and Equipment (2024), Chapter 40. It runs in a modern browser with no installation and no external libraries.
+
+Live version: https://ganapathysrene-dev.github.io/Cooling-Tower-/
+
+## What it calculates
+
+- **Merkel tab:** required KaV/L by Chebyshev four-point integration, cold and hot water temperatures, minimum enthalpy driving force, heat rejection in kW, TR and CT tons, and the demand and supply curves against L/G.
+- **Approach vs WB tab:** approach and cold water temperature at any wet-bulb, heat load and water flow; approach against wet-bulb with a data table and CSV export; manufacturer-style performance curves at 90/100/110% flow or 80/100/120% load.
+- **Water balance tab:** evaporation, blowdown, drift and make-up, using the formulas of the reference Excel sheet.
+- **Fan laws tab:** airflow and fan power against fan speed.
+- **Glossary tab:** definitions of every term. The same entries open in place from the i button beside each field.
+
+## Using it
+
+Open the live version, or open `index.html` in a browser. Each input and result has its own unit selector, and the All units switch sets every field to SI or IP at once. Calculations always run in SI, so changing units never changes a value. Export to PDF prints all tabs.
+
+On the live version, `manifest.webmanifest` lets you add the dashboard to a phone's home screen, and `sw.js` caches it after the first visit so it keeps working offline.
+
+## Method and assumptions
+
+- Counterflow tower. Entering-air enthalpy is taken as the saturated enthalpy at the entering wet-bulb.
+- Saturation pressure by Hyland–Wexler. Site pressure from altitude by the standard atmosphere.
+- Fill characteristic KaV/L = C·(L/G)^−m, with C fitted through the design point. The fill exponent m defaults to 0.65; replace it with the fill or tower supplier's value.
+- Off-design results assume the fan runs at full speed, so L/G scales with water flow.
+- Heat rejection = circulating flow (L/s) × 4.18 kJ/L·K × range, the same expression the water balance uses.
+
+## Limitations
+
+Results are estimates for study and preliminary sizing, not certified selections. Check them against CTI-certified manufacturer data before specifying equipment.
+
+## Files
+
+- `index.html`: the dashboard
+- `manifest.webmanifest`: name, colours and icon for adding to the home screen
+- `sw.js`: service worker that caches the page for offline use
+
+## Publishing an update
+
+Replace `index.html`, then change `CACHE_VERSION` in `sw.js` (for example from `cooling-tower-v4` to `cooling-tower-v5`). Without that change, phones that already installed the app keep showing the old copy.
+
+## Author
+
+Prepared by S. Ganapathy Srenevasan ([LinkedIn](https://www.linkedin.com/in/ganapathysre)).
