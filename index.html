@@ -78,6 +78,12 @@
     .fields[hidden] { display: none; }
     .f input:disabled { background: var(--soft); color: var(--dim); cursor: not-allowed; }
     .calc { font: 11px var(--sans); color: var(--clay); margin-left: 2px; }
+    .sug-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    .sug-model { font: 700 28px/1.1 var(--mono); color: var(--water); }
+    .sug-tag { font: 12px var(--sans); color: var(--dim); }
+    table.spec td { text-align: left; white-space: normal; }
+    table.spec td:first-child { color: var(--dim); font: 12px var(--sans); width: 46%; }
+    .ok { color: var(--water); font-weight: 700; } .no { color: var(--red); }
     .err { background: #fce4d6; border: 1px solid var(--red); color: var(--red); padding: 9px 12px; font: 13px var(--sans); border-radius: 2px; margin-top: 12px; }
     .err:empty { display: none; }
     .warning { background: #fce4d6; border: 1px solid var(--red); color: var(--red); padding: 10px 14px; font: 13px var(--sans); border-radius: 2px; margin-top: 12px; }
@@ -163,7 +169,7 @@
       .no-print, nav, .ib, .explain { display: none !important; }
       body { background: #fff; }
       .tabs { display: block !important; }
-      #approach, #water, #fan, #glossary { page-break-before: always; break-before: page; }
+      #approach, #tower, #water, #fan, #glossary { page-break-before: always; break-before: page; }
       .panel, .chart-box, details, .stat-row { break-inside: avoid; page-break-inside: avoid; }
       .panel.gloss { break-inside: auto; page-break-inside: auto; }
       .gloss dd { break-inside: avoid; } .gloss dt { break-after: avoid; }
@@ -319,6 +325,31 @@
       </div>
     </div>
 
+    <!-- ============ TAB: TOWER SELECTION (Bell BCTI catalogue) ============ -->
+    <div id="tower" class="tabs">
+      <p class="intro">Suggested <b>Bell Cooling Towers BCTI</b> model (CTI series, data sheet BCTI05, Nov 2025) for the duty on the <b>Merkel</b> tab. Each model's fill characteristic is back-calculated from its catalogue rating at 100/90/83 °F, then checked at your WBT, range and flow.</p>
+      <div class="panel zone">
+        <div class="ro" id="tw-duty"></div>
+        <div class="fields" id="twFields" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))"></div>
+        <div class="err" id="twErr"></div>
+        <div class="tools no-print" id="twUnits" style="margin-top:12px"></div>
+        <div class="explain" hidden></div>
+      </div>
+      <div class="panel zone">
+        <div class="ptitle">Suggested tower<!--ib:towersel--></div>
+        <div id="tw-suggest"></div>
+        <div class="explain" hidden></div>
+      </div>
+      <div class="chart-box zone">
+        <div class="chart-head"><div class="chart-title">Models around the duty<!--ib:margin--></div>
+          <button id="twCsvBtn" class="export-btn sm no-print" type="button">⭳ Export CSV</button></div>
+        <div class="chart-sub" id="tw-sub"></div>
+        <div class="explain" hidden style="margin:0 0 12px"></div>
+        <div class="tbl-wrap"><table><thead id="tw-head"></thead><tbody id="tw-body"></tbody></table></div>
+        <div class="chart-sub" style="margin:12px 0 0">Catalogue data: Bell Cooling Towers Pvt. Ltd., induced draught CTI series, data sheet BCTI05, Nov 1, 2025. BCTI 700HXE and 700HLE print an air quantity of 44,800 × 25; it is taken as × 28 to match their 28 fans. Get Bell's certified selection at the actual duty before quoting.</div>
+      </div>
+    </div>
+
     <!-- ============ TAB 3: WATER BALANCE (calculation unchanged) ============ -->
     <div id="water" class="tabs">
       <p class="intro">Consumptive water balance. Make-up = evaporation + blowdown + drift.</p>
@@ -375,6 +406,7 @@
           <li>Saturation pressure by Hyland–Wexler. Site pressure from altitude by the standard atmosphere.</li>
           <li>Supply curve KaV/L = C·(L/G)<sup>−m</sup>, with C fitted so supply equals demand at the design point.</li>
           <li>Heat-load mode: flow (L/s) = Q ÷ (4.18 × range). Air-flow mode: L/G = water mass flow ÷ dry-air mass flow, with water at 995.7 kg/m³. Air volume converts to dry-air mass with v = 0.287042 (T + 273.15)(1 + 1.607858 W) ÷ P (ASHRAE): saturated leaving air at the fan outlet, or air saturated at the entering WBT at the inlet.</li>
+          <li>Tower selection: each Bell BCTI model's KaV/L at its catalogue rating (100/90/83 °F, sea level, catalogue water flow and fan air quantity taken as actual air at the fan outlet) sets C, with m from the Merkel tab. The predicted CWT is where that fill characteristic meets the demand at your duty, with the fans at catalogue speed.</li>
           <li>Off-design: fan at full speed, so air flow is fixed and L/G scales with water flow. Range = design range × load fraction ÷ flow fraction.</li>
           <li>Heat rejection Q = flow (L/s) × 4.18 kJ/L·K × range, the same expression the water balance uses. Merkel enthalpy terms use Cp = 4.186 kJ/kg·K.</li>
           <li>Evaporation and blowdown formulas, constants and unit factors are kept exactly as in the reference Excel sheet: 80% of heat removed by evaporation, 860 kcal/h per kW, 560 kcal per litre evaporated. Drift = drift % × circulating flow.</li>
@@ -447,13 +479,15 @@ var U = {
   pres:  {kPa:{l:'kPa', k:1}, bar:{l:'bar', k:0.01}, psia:{l:'psia', k:0.1450377}},
   enth:  {kJ:{l:'kJ/kg', k:1}, Btu:{l:'BTU/lbm', k:0.4299}},
   airm:  {kgs:{l:'kg/s', k:1}, kgh:{l:'kg/h', k:3600}, lbh:{l:'lb/h', k:7936.64, loc:'en-US'}},
-  airv:  {m3s:{l:'m³/s', k:1}, m3h:{l:'m³/h', k:3600}, CFM:{l:'CFM', k:2118.88, loc:'en-US'}}
+  airv:  {m3s:{l:'m³/s', k:1}, m3h:{l:'m³/h', k:3600}, CFM:{l:'CFM', k:2118.88, loc:'en-US'}},
+  mass:  {kg:{l:'kg', k:1}, lb:{l:'lb', k:2.20462, loc:'en-US'}},
+  power: {hp:{l:'hp', k:1}, kW:{l:'kW', k:0.745700}}
 };
 function toU(dim, u, v){ var x = U[dim][u]; return x.to ? x.to(v) : v * x.k; }
 function frU(dim, u, v){ var x = U[dim][u]; return x.fr ? x.fr(v) : v / x.k; }
 var PRESET = {
-  SI: {temp:'C', dtemp:'C', flow:'Ls', wflow:'Ls', daily:'m3d', alt:'m', heat:'kW', pres:'kPa', enth:'kJ', airm:'kgs', airv:'m3s', airin:'v:m3s'},
-  IP: {temp:'F', dtemp:'F', flow:'GPM', wflow:'GPM', daily:'gald', alt:'ft', heat:'btuh', pres:'psia', enth:'Btu', airm:'lbh', airv:'CFM', airin:'v:CFM'}
+  SI: {temp:'C', dtemp:'C', flow:'Ls', wflow:'Ls', daily:'m3d', alt:'m', heat:'kW', pres:'kPa', enth:'kJ', airm:'kgs', airv:'m3s', airin:'v:m3s', mass:'kg', power:'kW'},
+  IP: {temp:'F', dtemp:'F', flow:'GPM', wflow:'GPM', daily:'gald', alt:'ft', heat:'btuh', pres:'psia', enth:'Btu', airm:'lbh', airv:'CFM', airin:'v:CFM', mass:'lb', power:'hp'}
 };
 
 function $(id){ return document.getElementById(id); }
@@ -519,6 +553,10 @@ var G = {
   maxlg:{t:'Maximum feasible L/G', d:'The L/G at which the air line first touches the saturation curve for the given WBT, approach and range. Required KaV/L rises steeply as L/G approaches it, and above it no amount of fill can meet the duty. The KaV/L vs L/G table lists the required KaV/L at each L/G up to this limit.'},
   dryair:{t:'Dry air flow', d:'Mass flow of dry air through the fill at the L/G in use: water mass flow ÷ L/G, with water at 995.7 kg/m³.'},
   airvol:{t:'Air volume', d:'Dry air flow × specific volume of the air at the chosen point, v = 0.287042 (T + 273.15)(1 + 1.607858 W) ÷ P in m³ per kg of dry air (ASHRAE). This is the volume the fan must move at that point.'},
+  towersel:{t:'Tower selection', d:'For each Bell BCTI model the dashboard back-calculates the fill characteristic from its catalogue rating (100 °F hot water, 90 °F cold water, 83 °F WBT) using the catalogue water flow and fan air quantity. It then predicts the cold water temperature that model gives at your WBT, range and flow, with its fans at catalogue speed. The suggested tower is the one with the smallest rated flow whose predicted CWT meets the required CWT with at least the chosen margin; ties go to the lower fan power.'},
+  margin:{t:'Margin on CWT', d:'Required CWT minus predicted CWT. A positive margin means the model cools below the required temperature. The minimum margin covers uncertainty in the back-calculation (fill exponent, catalogue rounding, air density basis), so confirm the choice with the supplier\'s certified selection.'},
+  ratingpt:{t:'Catalogue rating point', d:'Bell rates the BCTI series at 100 °F hot water, 90 °F cold water and 83 °F WBT: 37.8 °C / 32.2 °C / 28.3 °C, a 5.6 °C range and 3.9 °C approach. The table shows the L/G and KaV/L each model reaches at that point.'},
+  bellsfx:{t:'Bell model suffixes', d:'As the data sheet shows: S models use smaller, faster fans; X and XE run at 570 rpm (475 rpm on the largest fans); L and LE use larger fans at about 350 rpm with lower fan power; the E versions move more air and are rated for more flow. H marks the multi-cell models from 240 upward.'},
   hw:{t:'Hyland–Wexler equation', d:'The ASHRAE correlation for the saturation pressure of water vapour as a function of temperature, used here for every saturated enthalpy.'},
   dtemp:{t:'Temperature difference units', d:'Range and approach are differences, not temperatures, so they convert as 1 °C = 1.8 °F with no 32° offset. A 6 °C range is a 10.8 °F range.'}
 };
@@ -526,6 +564,7 @@ var G_GROUPS = [
   {t:'Merkel inputs', k:['wbt','approach','range','lg','flow','m','alt','flowmode','heatIn','lgmode','airIn','basis']},
   {t:'Merkel results', k:['kavl','C','cwt','hwt','mindh','P','maxlg','dryair','airvol','Q','TR','CTt','mbtu','supply','cheb']},
   {t:'Off-design', k:['offdesign','wbtNow','load','flowPct','cti','fanfull']},
+  {t:'Tower selection', k:['towersel','margin','ratingpt','bellsfx']},
   {t:'Water balance', k:['makeup','evap','blowdown','drift','cycles','daily']},
   {t:'Fan laws', k:['speed','airflow','fanpower','affinity']},
   {t:'Method', k:['merkel','drive','hsat','hw','counter','nosol','dtemp']}
@@ -538,7 +577,7 @@ document.querySelector('.container').innerHTML = document.querySelector('.contai
 var S = { twb:24, app:4.5, rng:6, lg:1.2, flow:150, m:0.65, alt:0,
           wbtNow:26, load:100, flowPct:100,
           cyc:4, drift:0.005, spd:100, fam:'flow', yMode:'app',
-          flowMode:'flow', Qin:3762, lgMode:'direct', basis:'out', airVal:110, airUnit:'v:m3s' };
+          flowMode:'flow', Qin:3762, lgMode:'direct', basis:'out', airVal:110, airUnit:'v:m3s', twMargin:0.2 };
 var RHOW = 995.7;   // kg/m³, water mass flow for L/G
 
 /* =================== input fields =================== */
@@ -556,7 +595,8 @@ var DEF = {
   cyc:    {label:'Cycles of concentration', unit:'',         min:1.5,  max:10,    g:'cycles'},
   drift:  {label:'Drift loss',            unit:'% circ',     min:0.001,max:0.5,   g:'drift'},
   spd:    {label:'Fan speed',             unit:'%',          min:20,   max:110,   g:'speed'},
-  Qin:    {label:'Heat to reject',        dim:'heat',  u:'kW', min:10,   max:500000, g:'heatIn'}
+  Qin:    {label:'Heat to reject',        dim:'heat',  u:'kW', min:10,   max:500000, g:'heatIn'},
+  twMargin:{label:'Minimum margin on CWT', dim:'dtemp', u:'C', min:0,    max:3,      g:'margin'}
 };
 var fieldEls = {};   // key -> [{inp, sel}]
 var bad = {};
@@ -616,7 +656,7 @@ function addFields(hostId, keys, errId){
   });
 }
 function showErrs(){
-  ['merkelErr','estErr','waterErr','fanErr'].forEach(function(id){
+  ['merkelErr','estErr','waterErr','fanErr','twErr'].forEach(function(id){
     var msgs = [];
     Object.keys(fieldEls).forEach(function(k){
       if (bad[k] && fieldEls[k].some(function(e){ return e.errId === id; })) msgs.push(bad[k]);
@@ -764,6 +804,11 @@ addFields('merkelFields', ['twb','app','rng','lg','flow','m','alt'], 'merkelErr'
 addFields('estFields', ['wbtNow','load','flowPct'], 'estErr');
 addFields('waterFields', ['flow','cyc','drift'], 'waterErr');
 addFields('fanFields', ['spd'], 'fanErr');
+addFields('twFields', ['twMargin'], 'twErr');
+$('twUnits').innerHTML = [['temp','C','Temperature'],['flow','GPM','Flow'],['airv','CFM','Air'],['power','hp','Power'],['mass','kg','Weight']].map(function(d){
+  return '<span style="font:12px var(--sans);color:var(--dim)">' + d[2] + '</span>' + unitSelect(d[0], d[1]).replace('<select ', '<select data-tw="' + d[0] + '" ');
+}).join(' ');
+Array.prototype.forEach.call($('twUnits').querySelectorAll('select'), function(s){ s.addEventListener('change', function(){ updateTower(); }); });
 
 addOut('o-tl', 'temp', 'C', 1).after = updateMerkel;
 addOut('o-th', 'temp', 'C', 1);
@@ -880,8 +925,8 @@ document.addEventListener('click', function(e){
 });
 
 // tabs
-var TABS = ['merkel','approach','water','fan','glossary'];
-var TLAB = ['Merkel / KaV·L⁻¹','Approach vs WB','Water balance','Fan laws','Glossary'];
+var TABS = ['merkel','approach','tower','water','fan','glossary'];
+var TLAB = ['Merkel / KaV·L⁻¹','Approach vs WB','Tower selection','Water balance','Fan laws','Glossary'];
 TABS.forEach(function(t, i){
   var btn = document.createElement('button');
   btn.type = 'button'; btn.textContent = TLAB[i];
@@ -891,6 +936,7 @@ TABS.forEach(function(t, i){
     $(t).classList.add('show');
     document.querySelectorAll('nav button').forEach(function(x){ x.classList.remove('active'); });
     btn.classList.add('active');
+    if (t === 'tower' && towerDirty) updateTower();
     requestAnimationFrame(redrawAll);
   };
   $('tabs-nav').appendChild(btn);
@@ -927,12 +973,252 @@ document.addEventListener('change', function(e){
 });
 
 $('export-pdf-btn').addEventListener('click', function(){ window.print(); });
-window.addEventListener('beforeprint', function(){ requestAnimationFrame(redrawAll); });
+window.addEventListener('beforeprint', function(){ if (towerDirty) updateTower(); requestAnimationFrame(redrawAll); });
 window.addEventListener('afterprint', function(){ requestAnimationFrame(redrawAll); });
 
 /* =================== calculations =================== */
 var shared = {};           // design results feeding the other tabs
-var lastApproachExport = null, lastCti = null, lastLgTable = null;
+var lastApproachExport = null, lastCti = null, lastLgTable = null, lastTower = null, towerDirty = true;
+
+/* =================== Bell BCTI catalogue (data sheet BCTI05, Nov 1, 2025) ===================
+   [model, rated USGPM, L, B, H (mm), fan dia (mm), fans, CFM per fan, BHP per fan, motor HP per fan, rpm,
+    operating weight (kg), inlet, outlet, quick-fill make-up, drain/overflow, note] */
+var BELL = [
+["BCTI-020S", 242, 2440, 2290, 3400, 1200, 1, 26000, 3.9, 5, 960, 2010, "4\" x 2", "6\"", "0.75\"", "1.5\"", ""],
+["BCTI-020X", 302, 2440, 2290, 3400, 1800, 1, 32400, 3.6, 5, 570, 2055, "4\" x 2", "6\"", "0.75\"", "1.5\"", ""],
+["BCTI-020XE", 338, 2440, 2290, 3400, 1800, 1, 37200, 5.05, 7.5, 570, 2070, "4\" x 2", "6\"", "0.75\"", "1.5\"", ""],
+["BCTI-020L", 302, 2440, 2290, 3400, 2100, 1, 32400, 2.9, 5, 355, 2070, "4\" x 2", "6\"", "0.75\"", "1.5\"", ""],
+["BCTI-020LE", 338, 2440, 2290, 3400, 2100, 1, 37200, 3.7, 7.5, 350, 2085, "4\" x 2", "6\"", "0.75\"", "1.5\"", ""],
+["BCTI-030S", 363, 3050, 2740, 3400, 1500, 1, 39000, 5.7, 7.5, 955, 2980, "5\" x 2", "5\" x 2", "0.75\"", "2.0\"", ""],
+["BCTI-030X", 453, 3050, 2740, 3400, 2000, 1, 48500, 6.1, 7.5, 570, 3050, "5\" x 2", "5\" x 2", "0.75\"", "2.0\"", ""],
+["BCTI-030XE", 477, 3050, 2740, 3400, 2000, 1, 54800, 7.12, 10, 570, 3065, "5\" x 2", "5\" x 2", "0.75\"", "2.0\"", ""],
+["BCTI-030L", 453, 3050, 2740, 3400, 2400, 1, 48500, 5.1, 7.5, 350, 3070, "5\" x 2", "5\" x 2", "0.75\"", "2.0\"", ""],
+["BCTI-030LE", 502, 3050, 2740, 3400, 2400, 1, 54800, 6.2, 10, 350, 3085, "5\" x 2", "5\" x 2", "0.75\"", "2.0\"", ""],
+["BCTI-040S", 485, 3660, 3050, 3400, 1800, 1, 52000, 8.1, 10, 710, 3950, "5\" x 2", "5\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-040X", 604, 3660, 3050, 3400, 2200, 1, 64750, 8.5, 10, 570, 4050, "5\" x 2", "5\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-040XE", 637, 3660, 3050, 3400, 2200, 1, 73150, 10.3, 12.5, 570, 4065, "5\" x 2", "5\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-040L", 604, 3660, 3050, 3400, 2600, 1, 64750, 7.2, 10, 350, 4080, "5\" x 2", "5\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-040LE", 670, 3660, 3050, 3400, 2600, 1, 73150, 8.6, 12.5, 350, 4095, "5\" x 2", "5\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-050S", 606, 4570, 3050, 3760, 1500, 2, 32500, 4.6, 7.5, 955, 4845, "6\" x 2", "6\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-050X", 756, 4570, 3050, 3760, 1800, 2, 40450, 4.3, 5, 570, 4965, "6\" x 2", "6\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-050XE", 780, 4570, 3050, 3760, 1800, 2, 44800, 6.2, 7.5, 570, 4990, "6\" x 2", "6\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-050L", 756, 4570, 3050, 3760, 2100, 2, 40450, 3.8, 5, 355, 5000, "6\" x 2", "6\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-050LE", 821, 4570, 3050, 3760, 2100, 2, 44800, 5.1, 7.5, 350, 5030, "6\" x 2", "6\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-060S", 727, 5490, 3050, 3760, 1500, 2, 39000, 5.6, 7.5, 955, 5810, "6\" x 2", "6\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-060X", 907, 5490, 3050, 3760, 2000, 2, 48500, 6.1, 7.5, 570, 5950, "6\" x 2", "6\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-060XE", 944, 5490, 3050, 3760, 2000, 2, 54800, 7.4, 10, 570, 5980, "6\" x 2", "6\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-060L", 907, 5490, 3050, 3760, 2400, 2, 48500, 5.2, 7.5, 350, 5990, "6\" x 2", "6\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-060LE", 1004, 5490, 3050, 3760, 2400, 2, 54800, 6.2, 10, 350, 6020, "6\" x 2", "6\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-070S", 848, 5490, 3660, 3760, 1800, 2, 45500, 5.6, 7.5, 710, 6940, "6\" x 2", "6\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-070X", 1058, 5490, 3660, 3760, 2100, 2, 56600, 6.4, 7.5, 570, 7110, "6\" x 2", "6\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-070XE", 1116, 5490, 3660, 3760, 2100, 2, 64800, 8.3, 10, 570, 7140, "6\" x 2", "6\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-070L", 1058, 5490, 3660, 3760, 2400, 2, 56600, 5.6, 7.5, 350, 7160, "6\" x 2", "6\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-070LE", 1187, 5490, 3660, 3760, 2400, 2, 64800, 7.8, 10, 350, 7190, "6\" x 2", "6\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-080S", 969, 6100, 3660, 3760, 1800, 2, 52000, 8.1, 10, 710, 7595, "8\" x 2", "8\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-080X", 1209, 6100, 3660, 3760, 2200, 2, 64650, 8.5, 10, 570, 7780, "8\" x 2", "8\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-080XE", 1259, 6100, 3660, 3760, 2200, 2, 73150, 10.4, 12.5, 570, 7810, "8\" x 2", "8\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-080L", 1209, 6100, 3660, 3760, 2600, 2, 64650, 7.2, 10, 350, 7835, "8\" x 2", "8\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-080LE", 1339, 6100, 3660, 3760, 2600, 2, 73150, 8.6, 12.5, 350, 7865, "8\" x 2", "8\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-090S", 1090, 5490, 4570, 3760, 1900, 2, 58500, 8.17, 10, 710, 8700, "8\" x 2", "8\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-090X", 1360, 5490, 4570, 3760, 2200, 2, 72700, 10.7, 12.5, 570, 8915, "8\" x 2", "8\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-090XE", 1401, 5490, 4570, 3760, 2200, 2, 80500, 11.42, 15, 570, 8945, "8\" x 2", "8\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-090L", 1360, 5490, 4570, 3760, 2600, 2, 72700, 8.4, 10, 350, 8980, "8\" x 2", "8\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-090LE", 1475, 5490, 4570, 3760, 2600, 2, 80500, 10.1, 12.5, 350, 9010, "8\" x 2", "8\" x 2", "1.5\"", "2.0\"", ""],
+["BCTI-100S", 1212, 6100, 4570, 4060, 1500, 4, 32500, 4.6, 7.5, 955, 9690, "6\" x 4", "6\" x 4", "1.5\"", "3\"", ""],
+["BCTI-100X", 1511, 6100, 4570, 4060, 1800, 4, 40450, 4.3, 5, 570, 9930, "6\" x 4", "6\" x 4", "1.5\"", "3\"", ""],
+["BCTI-100XE", 1560, 6100, 4570, 4060, 1800, 4, 44800, 6.2, 7.5, 570, 9975, "6\" x 4", "6\" x 4", "1.5\"", "3\"", ""],
+["BCTI-100L", 1511, 6100, 4570, 4060, 2100, 4, 40450, 3.8, 5, 355, 10000, "6\" x 4", "6\" x 4", "1.5\"", "3\"", ""],
+["BCTI-100LE", 1642, 6100, 4570, 4060, 2100, 4, 44800, 5.1, 7.5, 350, 10050, "6\" x 4", "6\" x 4", "1.5\"", "3\"", ""],
+["BCTI-120S", 1454, 6100, 5490, 4060, 1500, 4, 39000, 5.6, 7.5, 955, 11620, "6\" x 4", "6\" x 4", "1.5\"", "3\"", ""],
+["BCTI-120X", 1813, 6100, 5490, 4060, 2000, 4, 48500, 6.1, 7.5, 570, 11895, "6\" x 4", "6\" x 4", "1.5\"", "3\"", ""],
+["BCTI-120XE", 1867, 6100, 5490, 4060, 2000, 4, 54800, 7.4, 10, 570, 11950, "6\" x 4", "6\" x 4", "1.5\"", "3\"", ""],
+["BCTI-120L", 1813, 6100, 5490, 4060, 2400, 4, 48500, 5.2, 7.5, 350, 11985, "6\" x 4", "6\" x 4", "1.5\"", "3\"", ""],
+["BCTI-120LE", 2008, 6100, 5490, 4060, 2400, 4, 54800, 6.2, 10, 350, 12040, "6\" x 4", "6\" x 4", "1.5\"", "3\"", ""],
+["BCTI-140S", 1696, 6100, 6400, 4060, 1800, 4, 45500, 5.6, 7.5, 710, 13765, "6\" x 4", "6\" x 4", "1.5\"", "3\"", ""],
+["BCTI-140X", 2115, 6100, 6400, 4060, 2100, 4, 56600, 6.4, 7.5, 570, 14115, "6\" x 4", "6\" x 4", "1.5\"", "3\"", ""],
+["BCTI-140XE", 2374, 6100, 6400, 4060, 2100, 4, 64800, 8.63, 10, 570, 14165, "6\" x 4", "6\" x 4", "1.5\"", "3\"", ""],
+["BCTI-140L", 2115, 6100, 6400, 4060, 2400, 4, 56600, 5.6, 7.5, 350, 14215, "6\" x 4", "6\" x 4", "1.5\"", "3\"", ""],
+["BCTI-140LE", 2374, 6100, 6400, 4060, 2400, 4, 64800, 7.8, 10, 350, 14275, "6\" x 4", "6\" x 4", "1.5\"", "3\"", ""],
+["BCTI-160S", 1938, 7320, 6100, 4060, 1800, 4, 52000, 8.1, 10, 710, 15530, "8\" x 4", "8\" x 4", "1.5\"", "3\"", ""],
+["BCTI-160X", 2418, 7320, 6100, 4060, 2200, 4, 64650, 8.5, 10, 570, 15915, "8\" x 4", "8\" x 4", "1.5\"", "3\"", ""],
+["BCTI-160XE", 2678, 7320, 6100, 4060, 2200, 4, 73150, 10.8, 12.5, 570, 15975, "8\" x 4", "8\" x 4", "1.5\"", "3\"", ""],
+["BCTI-160L", 2418, 7320, 6100, 4060, 2600, 4, 64650, 7.2, 10, 350, 16030, "8\" x 4", "8\" x 4", "1.5\"", "3\"", ""],
+["BCTI-160LE", 2678, 7320, 6100, 4060, 2600, 4, 73150, 8.6, 12.5, 350, 16090, "8\" x 4", "8\" x 4", "1.5\"", "3\"", ""],
+["BCTI-180S", 2181, 8230, 6100, 4060, 1900, 4, 58500, 8.17, 10, 710, 17500, "8\" x 4", "8\" x 4", "1.5\"", "3\"", ""],
+["BCTI-180X", 2720, 8230, 6100, 4060, 2200, 4, 73150, 10.8, 12.5, 570, 17930, "8\" x 4", "8\" x 4", "1.5\"", "3\"", ""],
+["BCTI-180XE", 2951, 8230, 6100, 4060, 2200, 4, 80500, 11.9, 15, 570, 17990, "8\" x 4", "8\" x 4", "1.5\"", "3\"", ""],
+["BCTI-180L", 2720, 8230, 6100, 4060, 2600, 4, 73150, 8.5, 10, 350, 18060, "8\" x 4", "8\" x 4", "1.5\"", "3\"", ""],
+["BCTI-180LE", 2951, 8230, 6100, 4060, 2600, 4, 80500, 10.1, 12.5, 350, 18130, "8\" x 4", "8\" x 4", "1.5\"", "3\"", ""],
+["BCTI-200S", 2423, 9140, 6100, 4060, 2100, 4, 65000, 8.51, 10, 570, 19365, "8\" x 4", "8\" x 4", "1.5\"", "3\"", ""],
+["BCTI-200X", 3022, 9140, 6100, 4060, 2400, 4, 80770, 10.6, 12.5, 475, 19845, "8\" x 4", "8\" x 4", "1.5\"", "3\"", ""],
+["BCTI-200XE", 3270, 9140, 6100, 4060, 2400, 4, 89200, 12.4, 15, 475, 19910, "8\" x 4", "8\" x 4", "1.5\"", "3\"", ""],
+["BCTI-200L", 3022, 9140, 6100, 4060, 2600, 4, 80770, 10.1, 12.5, 350, 19985, "8\" x 4", "8\" x 4", "1.5\"", "3\"", ""],
+["BCTI-200LE", 3270, 9140, 6100, 4060, 2600, 4, 89200, 11.9, 15, 350, 20055, "8\" x 4", "8\" x 4", "1.5\"", "3\"", ""],
+["BCTI 240HX", 3624, 11040, 6160, 4670, 2200, 6, 64650, 8.5, 10, 570, 23395, "8\" x 6", "8\" x 6", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 240HXE", 3777, 11040, 6160, 4670, 2200, 6, 73150, 10.4, 12.5, 570, 23485, "8\" x 6", "8\" x 6", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 240HL", 3624, 11040, 6160, 4670, 2600, 6, 64650, 7.2, 10, 350, 23510, "8\" x 6", "8\" x 6", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 240HLE", 4017, 11040, 6160, 4670, 2600, 6, 73150, 8.6, 12.5, 350, 23600, "8\" x 6", "8\" x 6", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 280HX", 4228, 12260, 6460, 4670, 2100, 8, 56600, 6.4, 7.5, 570, 28230, "8\" x 8", "8\" x 8", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 280HXE", 4748, 12260, 6460, 4670, 2100, 8, 64800, 8.63, 10, 570, 28330, "8\" x 8", "8\" x 8", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 280HL", 4228, 12260, 6460, 4670, 2400, 8, 56600, 5.6, 7.5, 350, 28430, "8\" x 8", "8\" x 8", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 280HLE", 4748, 12260, 6460, 4670, 2400, 8, 64800, 7.8, 10, 350, 28530, "8\" x 8", "8\" x 8", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 300HX", 4530, 13780, 6160, 4670, 1800, 12, 40450, 4.3, 5, 570, 29795, "8\" x 8", "8\" x 8", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 300HXE", 4680, 13780, 6160, 4670, 1800, 12, 44800, 6.2, 7.5, 570, 29930, "8\" x 8", "8\" x 8", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 300HL", 4530, 13780, 6160, 4670, 2100, 12, 40450, 3.8, 5, 355, 30010, "8\" x 8", "8\" x 8", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 300HLE", 4926, 13780, 6160, 4670, 2100, 12, 44800, 5.1, 7.5, 355, 30160, "8\" x 8", "8\" x 8", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 320HX", 4832, 14690, 6160, 4670, 2200, 8, 64650, 8.5, 10, 570, 31120, "8\" x 8", "8\" x 8", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 320HXE", 5036, 14690, 6160, 4670, 2200, 8, 73150, 10.8, 12.5, 570, 31240, "8\" x 8", "8\" x 8", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 320HL", 4832, 14690, 6160, 4670, 2600, 8, 64650, 7.2, 10, 350, 32060, "8\" x 8", "8\" x 8", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 320HLE", 5356, 14690, 6160, 4670, 2600, 8, 73150, 8.6, 12.5, 350, 32180, "8\" x 8", "8\" x 8", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 360HX", 5436, 16520, 6160, 4670, 2200, 8, 73150, 10.8, 12.5, 570, 35695, "8\" x 8", "8\" x 8", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 360HXE", 5902, 16520, 6160, 4670, 2200, 8, 80500, 11.9, 15, 570, 35815, "8\" x 8", "8\" x 8", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 360HL", 5436, 16520, 6160, 4670, 2600, 8, 73150, 8.5, 10, 350, 36115, "8\" x 8", "8\" x 8", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 360HLE", 5902, 16520, 6160, 4670, 2600, 8, 80500, 10.1, 12.5, 350, 36235, "8\" x 8", "8\" x 8", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 400HX", 6040, 18350, 6160, 4670, 2400, 8, 80770, 10.6, 12.5, 475, 38325, "8\" x 8", "8\" x 8", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 400HXE", 6540, 18350, 6160, 4670, 2400, 8, 89200, 12.4, 15, 475, 38455, "8\" x 8", "8\" x 8", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 400HL", 6040, 18350, 6160, 4670, 2600, 8, 80770, 10.1, 12.5, 350, 39965, "8\" x 8", "8\" x 8", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 400HLE", 6540, 18350, 6160, 4670, 2600, 8, 89200, 11.9, 15, 350, 40105, "8\" x 8", "8\" x 8", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 420HX", 6342, 18350, 6460, 4670, 2100, 12, 56600, 6.4, 7.5, 570, 42345, "8\" x 8", "8\" x 8", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 420HXE", 7122, 18350, 6460, 4670, 2100, 12, 64800, 8.63, 10, 570, 42495, "8\" x 8", "8\" x 8", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 420HL", 6342, 18350, 6460, 4670, 2400, 12, 56600, 5.6, 7.5, 350, 42645, "8\" x 8", "8\" x 8", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 420HLE", 7122, 18350, 6460, 4670, 2400, 12, 64800, 7.8, 10, 350, 42825, "8\" x 8", "8\" x 8", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 450HX", 6795, 27500, 4640, 4980, 1800, 18, 40450, 4.3, 5, 570, 44690, "8\" x 10", "8\" x 10", "1.5\" x 3", "3\" x 3", ""],
+["BCTI 450HXE", 7020, 27500, 4640, 4980, 1800, 18, 44800, 6.2, 7.5, 570, 44915, "8\" x 10", "8\" x 10", "1.5\" x 3", "3\" x 3", ""],
+["BCTI 450HL", 6795, 27500, 4640, 4980, 2100, 18, 40450, 3.8, 5, 355, 45010, "8\" x 10", "8\" x 10", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 450HLE", 7389, 27500, 4640, 4980, 2100, 18, 44800, 5.1, 7.5, 355, 45280, "8\" x 10", "8\" x 10", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 480HX", 7248, 22010, 6160, 4980, 2200, 12, 64650, 8.5, 10, 570, 47790, "8\" x 12", "8\" x 12", "1.5\" x 3", "3\" x 3", ""],
+["BCTI 480HXE", 8034, 22010, 6160, 4980, 2200, 12, 73150, 10.8, 12.5, 570, 47970, "8\" x 12", "8\" x 12", "1.5\" x 3", "3\" x 3", ""],
+["BCTI 480HL", 7248, 22010, 6160, 4980, 2600, 12, 64650, 7.2, 10, 350, 48095, "8\" x 12", "8\" x 12", "1.5\" x 3", "3\" x 3", ""],
+["BCTI 480HLE", 8034, 22010, 6160, 4980, 2600, 12, 73150, 8.6, 12.5, 350, 48275, "8\" x 12", "8\" x 12", "1.5\" x 3", "3\" x 3", ""],
+["BCTI 500HX", 7550, 22920, 6160, 4980, 1800, 20, 40450, 4.3, 5, 570, 49660, "8\" x 12", "8\" x 12", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 500HXE", 7800, 22920, 6160, 4980, 1800, 20, 44800, 6.2, 7.5, 570, 49885, "8\" x 12", "8\" x 12", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 500HL", 7550, 22920, 6160, 4980, 2100, 20, 40450, 3.8, 5, 355, 50010, "8\" x 12", "8\" x 12", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 500HLE", 8210, 22920, 6160, 4980, 2100, 20, 44800, 5.1, 7.5, 355, 50260, "8\" x 12", "8\" x 12", "1.5\" x 2", "3\" x 2", ""],
+["BCTI 540HX", 8154, 24750, 6160, 4980, 2200, 12, 73150, 10.8, 12.5, 570, 53790, "8\" x 12", "8\" x 12", "1.5\" x 3", "3\" x 3", ""],
+["BCTI 540HXE", 8853, 24750, 6160, 4980, 2200, 12, 80500, 11.9, 15, 570, 53970, "8\" x 12", "8\" x 12", "1.5\" x 3", "3\" x 3", ""],
+["BCTI 540HL", 8154, 24750, 6160, 4980, 2600, 12, 73150, 8.5, 10, 350, 54170, "8\" x 12", "8\" x 12", "1.5\" x 3", "3\" x 3", ""],
+["BCTI 540HLE", 8853, 24750, 6160, 4980, 2600, 12, 80500, 10.1, 12.5, 350, 54380, "8\" x 12", "8\" x 12", "1.5\" x 3", "3\" x 3", ""],
+["BCTI 600HX", 9060, 18350, 9210, 4980, 2400, 12, 80770, 10.6, 12.5, 475, 59490, "8\" x 12", "8\" x 12", "1.5\" x 3", "3\" x 3", ""],
+["BCTI 600HXE", 9810, 18350, 9210, 4980, 2400, 12, 89200, 12.4, 15, 475, 59685, "8\" x 12", "8\" x 12", "1.5\" x 3", "3\" x 3", ""],
+["BCTI 600HL", 9060, 18350, 9210, 4980, 2600, 12, 80770, 10.1, 12.5, 350, 59950, "8\" x 12", "8\" x 12", "1.5\" x 3", "3\" x 3", ""],
+["BCTI 600HLE", 9810, 18350, 9210, 4980, 2600, 12, 89200, 11.9, 15, 350, 60160, "8\" x 12", "8\" x 12", "1.5\" x 3", "3\" x 3", ""],
+["BCTI 640HX", 9664, 24450, 7380, 4980, 2200, 16, 64650, 8.5, 10, 570, 63625, "8\" x 16", "8\" x 16", "1.5\" x 4", "3\" x 4", ""],
+["BCTI 640HXE", 10712, 24450, 7380, 4980, 2200, 16, 73150, 10.8, 12.5, 570, 63865, "8\" x 16", "8\" x 16", "1.5\" x 4", "3\" x 4", ""],
+["BCTI 640HL", 9664, 24450, 7380, 4980, 2600, 16, 64650, 7.2, 10, 350, 64125, "8\" x 16", "8\" x 16", "1.5\" x 4", "3\" x 4", ""],
+["BCTI 640HLE", 10712, 24450, 7380, 4980, 2600, 16, 73150, 8.6, 12.5, 350, 64365, "8\" x 16", "8\" x 16", "1.5\" x 4", "3\" x 4", ""],
+["BCTI 700HX", 10570, 32070, 6160, 4980, 1800, 28, 40450, 4.3, 5, 570, 69520, "8\" x 14", "8\" x 14", "1.5\" x 3", "3\" x 3", ""],
+["BCTI 700HXE", 10920, 32070, 6160, 4980, 1800, 28, 44800, 6.2, 7.5, 570, 69835, "8\" x 14", "8\" x 14", "1.5\" x 3", "3\" x 3", "x25"],
+["BCTI 700HL", 10570, 32070, 6160, 4980, 2100, 28, 40450, 3.8, 5, 355, 70015, "8\" x 14", "8\" x 14", "1.5\" x 3", "3\" x 3", ""],
+["BCTI 700HLE", 11494, 32070, 6160, 4980, 2100, 28, 44800, 5.1, 7.5, 355, 70365, "8\" x 14", "8\" x 14", "1.5\" x 3", "3\" x 3", "x25"],
+["BCTI 720HX", 10872, 24450, 8290, 5280, 2200, 16, 73150, 10.8, 12.5, 570, 71730, "8\" x 16", "8\" x 16", "1.5\" x 4", "3\" x 4", ""],
+["BCTI 720HXE", 11804, 24450, 8290, 5280, 2200, 16, 80500, 11.9, 15, 570, 71970, "8\" x 16", "8\" x 16", "1.5\" x 4", "3\" x 4", ""],
+["BCTI 720HL", 10872, 24450, 8290, 5280, 2600, 16, 73150, 8.5, 10, 350, 72230, "8\" x 16", "8\" x 16", "1.5\" x 4", "3\" x 4", ""],
+["BCTI 720HLE", 11804, 24450, 8290, 5280, 2600, 16, 80500, 10.1, 12.5, 350, 72510, "8\" x 16", "8\" x 16", "1.5\" x 4", "3\" x 4", ""],
+["BCTI 800HX", 12080, 24450, 9210, 5280, 2400, 16, 80770, 10.6, 12.5, 475, 79355, "8\" x 16", "8\" x 16", "1.5\" x 4", "3\" x 4", ""],
+["BCTI 800HXE", 13080, 24450, 9210, 5280, 2400, 16, 89200, 12.4, 15, 475, 79615, "8\" x 16", "8\" x 16", "1.5\" x 4", "3\" x 4", ""],
+["BCTI 800HL", 12080, 24450, 9210, 5280, 2600, 16, 80770, 10.1, 12.5, 350, 79930, "8\" x 16", "8\" x 16", "1.5\" x 4", "3\" x 4", ""],
+["BCTI 800HLE", 13080, 24450, 9210, 5280, 2600, 16, 89200, 11.9, 15, 350, 80210, "8\" x 16", "8\" x 16", "1.5\" x 4", "3\" x 4", ""],
+["BCTI 900HX", 13590, 41210, 6160, 5280, 1800, 36, 40450, 4.3, 5, 570, 89385, "8\" x 18", "8\" x 18", "1.5\" x 4", "3\" x 4", ""],
+["BCTI 900HXE", 14040, 41210, 6160, 5280, 1800, 36, 44800, 6.2, 7.5, 570, 89790, "8\" x 18", "8\" x 18", "1.5\" x 4", "3\" x 4", ""],
+["BCTI 900HL", 13590, 41210, 6160, 5280, 2100, 36, 40450, 3.8, 5, 355, 90015, "8\" x 18", "8\" x 18", "1.5\" x 4", "3\" x 4", ""],
+["BCTI 900HLE", 14778, 41210, 6160, 5280, 2100, 36, 44800, 5.1, 7.5, 355, 90465, "8\" x 18", "8\" x 18", "1.5\" x 4", "3\" x 4", ""],
+["BCTI 1000HX", 15100, 30540, 9210, 5280, 2400, 20, 80770, 10.6, 12.5, 475, 99215, "8\" x 20", "8\" x 20", "1.5\" x 4", "3\" x 4", ""],
+["BCTI 1000HXE", 16350, 30540, 9210, 5280, 2400, 20, 89200, 12.4, 15, 475, 99540, "8\" x 20", "8\" x 20", "1.5\" x 4", "3\" x 4", ""],
+["BCTI 1000HL", 15100, 30540, 9210, 5280, 2600, 20, 80770, 10.1, 12.5, 350, 99915, "8\" x 20", "8\" x 20", "1.5\" x 4", "3\" x 4", ""],
+["BCTI 1000HLE", 16350, 30540, 9210, 5280, 2600, 20, 89200, 11.9, 15, 350, 100265, "8\" x 20", "8\" x 20", "1.5\" x 4", "3\" x 4", ""]
+];
+var BELL_R = {wb:(83 - 32) / 1.8, rng:10 / 1.8, app:7 / 1.8, P:101325};
+var bellRated = null;
+function tOutAt(wb, rng, LG, P){
+  var h2 = hSat(wb, P) + LG * CP * rng, lo = wb, hi = 90;
+  for (var i = 0; i < 50; i++){ var mid = (lo + hi) / 2; if (hSat(mid, P) < h2) lo = mid; else hi = mid; }
+  return (lo + hi) / 2;
+}
+function lgFromAir(gpm, cfm, wb, rng, P){      // air quantity taken as actual air at the fan outlet
+  var mw = gpm * 0.0630902 * RHOW / 1000, V = cfm * 0.000471947, lg = 1;
+  for (var i = 0; i < 40; i++){ var n = mw / (V / specVolSat(tOutAt(wb, rng, lg, P), P)); if (Math.abs(n - lg) < 1e-9){ lg = n; break; } lg = n; }
+  return lg;
+}
+function bellRate(){
+  if (bellRated) return bellRated;
+  bellRated = BELL.map(function(b){
+    var lg = lgFromAir(b[1], b[7] * b[6], BELL_R.wb, BELL_R.rng, BELL_R.P);
+    return {lg:lg, kv:demandKaVL(BELL_R.wb, BELL_R.app, BELL_R.rng, lg, BELL_R.P)};
+  });
+  return bellRated;
+}
+function twSel(dim){ return $('twUnits').querySelector('select[data-tw="' + dim + '"]').value; }
+
+function updateTower(){
+  towerDirty = false;
+  var tu = twSel('temp'), fu = twSel('flow'), au = twSel('airv'), pu = twSel('power'), mu = twSel('mass');
+  var tl = U.temp[tu].l, P = pressureAtAltitude(S.alt), dutyGpm = S.flow / 0.0630902, cwtReq = S.twb + S.app;
+  function T(v){ return fmt(toU('temp', tu, v)) + ' ' + tl; }
+  function DT(v){ return (v >= 0 ? '+' : '') + fmt(toU('dtemp', tu, v)) + ' ' + tl; }
+  function FL(gpm){ return fu === 'GPM' ? fmtN(gpm, 0, 'en-US') + ' USGPM' : fmtN(toU('flow', fu, gpm * 0.0631), fu === 'Ls' ? 1 : 0) + ' ' + U.flow[fu].l; }
+  function AIR(cfm){ return au === 'CFM' ? fmtN(cfm, 0, 'en-US') + ' CFM' : fmtN(toU('airv', au, cfm / 2118.88), au === 'm3s' ? 1 : 0) + ' ' + U.airv[au].l; }
+  function PW(hp){ return fmtN(toU('power', pu, hp), 1) + ' ' + U.power[pu].l; }
+  function MS(kg){ return fmtN(toU('mass', mu, kg), 0, U.mass[mu].loc) + ' ' + U.mass[mu].l; }
+
+  $('tw-duty').innerHTML = 'Duty from Merkel tab · WBT <b>' + T(S.twb) + '</b> · required CWT <b>' + T(cwtReq) + '</b> · range <b>' +
+    fmt(toU('dtemp', tu, S.rng)) + ' ' + tl + '</b> · flow <b>' + FL(dutyGpm) + '</b> · m <b>' + fmt(S.m) + '</b> · altitude <b>' + fmtN(S.alt, 0) + ' m</b>';
+  if (!shared.feasible){
+    $('tw-suggest').innerHTML = '<div class="warning">The Merkel tab duty is infeasible. Fix it there first.</div>';
+    $('tw-head').innerHTML = ''; $('tw-body').innerHTML = ''; $('tw-sub').textContent = ''; lastTower = null; return;
+  }
+  var rated = bellRate();
+  var res = BELL.map(function(b, i){
+    var r = rated[i], C = r.kv * Math.pow(r.lg, S.m), lgD = lgFromAir(dutyGpm, b[7] * b[6], S.twb, S.rng, P);
+    var A = solveApproach(S.rng, S.twb, lgD, C, S.m, P), cwt = S.twb + A;
+    return {b:b, lgR:r.lg, kvR:r.kv, lgD:lgD, kvD:C * Math.pow(lgD, -S.m), cwt:cwt, margin:cwtReq - cwt, bhpT:b[8] * b[6]};
+  });
+  var ok = res.filter(function(x){ return isFinite(x.margin) && x.margin >= S.twMargin - 1e-9; });
+  ok.sort(function(a, c){ return a.b[1] - c.b[1] || a.bhpT - c.bhpT || a.b[11] - c.b[11]; });
+  var best = ok[0] || null;
+
+  if (!best){
+    $('tw-suggest').innerHTML = '<div class="warning">No single BCTI model meets the required CWT with this margin. Consider towers in parallel (split the flow) or ask Bell for a custom selection.</div>';
+  } else {
+    var b = best.b, twins = ok.filter(function(x){ return x !== best && x.b[1] === b[1] && x.b[7] * x.b[6] === b[7] * b[6]; });
+    var rows = [
+      ['Rated flow at 100/90/83 °F', FL(b[1])],
+      ['Your flow', FL(dutyGpm) + ' (' + fmt(dutyGpm / b[1] * 100, 0) + '% of rated)'],
+      ['Cell dimensions L × B × H', fmtN(b[2], 0) + ' × ' + fmtN(b[3], 0) + ' × ' + fmtN(b[4], 0) + ' mm'],
+      ['Fans', b[6] + ' × ' + b[5] + ' mm dia, ' + b[10] + ' rpm'],
+      ['Air quantity', (b[6] > 1 ? b[6] + ' × ' + AIR(b[7]) + ' = ' : '') + AIR(b[7] * b[6])],
+      ['Fan power (BHP)', (b[6] > 1 ? b[6] + ' × ' + PW(b[8]) + ' = ' : '') + PW(b[8] * b[6])],
+      ['Motor rating', (b[6] > 1 ? b[6] + ' × ' + PW(b[9]) + ' = ' : '') + PW(b[9] * b[6])],
+      ['Operating weight', MS(b[11])],
+      ['Inlet / outlet', b[12] + ' / ' + b[13]],
+      ['Quick-fill make-up / drain, overflow', b[14] + ' / ' + b[15]],
+      ['L/G at your duty', fmt(best.lgD, 3) + ' (rating ' + fmt(best.lgR, 3) + ')'],
+      ['Tower KaV/L at your duty', fmt(best.kvD, 3) + ' (rating ' + fmt(best.kvR, 3) + ')']
+    ];
+    $('tw-suggest').innerHTML = '<div class="sug-head"><div class="sug-model">' + b[0] + '</div><div class="sug-tag">Bell Cooling Towers · CTI series · induced draught</div></div>' +
+      '<div class="stat-row" style="margin-bottom:16px">' +
+      '<div class="stat water"><div class="stat-label">Predicted CWT</div><div class="stat-line"><span class="stat-value">' + fmt(toU('temp', tu, best.cwt)) + '</span><span class="stat-unit">' + tl + '</span></div><div class="stat-sub">required ' + T(cwtReq) + '</div></div>' +
+      '<div class="stat clay"><div class="stat-label">Margin</div><div class="stat-line"><span class="stat-value">' + fmt(toU('dtemp', tu, best.margin)) + '</span><span class="stat-unit">' + tl + '</span></div><div class="stat-sub">minimum ' + fmt(toU('dtemp', tu, S.twMargin)) + ' ' + tl + '</div></div></div>' +
+      '<table class="spec"><tbody>' + rows.map(function(r){ return '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>'; }).join('') + '</tbody></table>' +
+      (twins.length ? '<div class="subline">Same flow and air quantity, so the same thermal result: ' + twins.map(function(x){
+        return x.b[0] + ' (' + x.b[6] + ' × ' + x.b[5] + ' mm fans at ' + x.b[10] + ' rpm, ' + PW(x.bhpT) + ' BHP, ' + MS(x.b[11]) + ')'; }).join('; ') + '.</div>' : '');
+  }
+
+  // table: models from 85% of the duty flow up to twice it (or past the suggestion)
+  var hi = Math.max(2 * dutyGpm, best ? best.b[1] * 1.25 : 0);
+  var list = res.filter(function(x){ return x.b[1] >= 0.85 * dutyGpm && x.b[1] <= hi; });
+  if (!list.length) list = res.slice().sort(function(a, c){ return Math.abs(a.b[1] - dutyGpm) - Math.abs(c.b[1] - dutyGpm); }).slice(0, 12);
+  list.sort(function(a, c){ return a.b[1] - c.b[1] || a.bhpT - c.bhpT; });
+  $('tw-sub').textContent = list.length + ' models, sorted by rated flow. Meets = predicted CWT at or below ' + T(cwtReq) + ' with at least ' +
+    fmt(toU('dtemp', tu, S.twMargin)) + ' ' + tl + ' margin. Highlighted row is the suggestion.';
+  $('tw-head').innerHTML = '<tr><th>Model</th><th>Rated flow</th><th>Predicted CWT (' + tl + ')</th><th>Margin (' + tl + ')</th><th>Fans</th><th>BHP (' + U.power[pu].l + ')</th><th>Weight (' + U.mass[mu].l + ')</th></tr>';
+  $('tw-body').innerHTML = list.map(function(x){
+    var meets = isFinite(x.margin) && x.margin >= S.twMargin - 1e-9;
+    return '<tr' + (x === best ? ' class="hl"' : '') + '><td>' + x.b[0] + '</td><td>' + FL(x.b[1]) + '</td><td>' + fmt(toU('temp', tu, x.cwt)) +
+      '</td><td class="' + (meets ? 'ok' : 'no') + '">' + (isFinite(x.margin) ? (x.margin >= 0 ? '+' : '') + fmt(toU('dtemp', tu, x.margin)) : '—') + '</td><td>' + x.b[6] + ' × ' + x.b[5] +
+      '</td><td>' + fmtN(toU('power', pu, x.bhpT), 1) + '</td><td>' + fmtN(toU('mass', mu, x.b[11]), 0, U.mass[mu].loc) + '</td></tr>';
+  }).join('');
+  lastTower = {res:res, best:best, tl:tl, tu:tu, cwtReq:cwtReq, dutyGpm:dutyGpm};
+}
 
 function heatRejection(flowLs, rng){ return flowLs * 4.18 * rng; }   // kW, as in the water balance
 
@@ -1183,7 +1469,11 @@ function updateFan(){
     aria:'Fan airflow and power versus speed'});
 }
 
-function update(){ resolveInputs(); updateMerkel(); updateApproach(); updateWater(); updateFan(); }
+function update(){
+  resolveInputs(); updateMerkel(); updateApproach(); updateWater(); updateFan();
+  towerDirty = true;
+  if ($('tower').classList.contains('show')) updateTower();
+}
 
 // heat unit change on the Merkel tab also refreshes the estimator line
 outs['o-q'].after = function(){ $('o-q-tr').textContent = trLine(outs['o-q'].v, outs['o-q'].sel.value); updateApproach(); };
@@ -1223,6 +1513,23 @@ $('lgCsvBtn').addEventListener('click', function(){
             toU('airm', t.amU, q.ma).toFixed(2), toU('airv', t.avU, q.va).toFixed(2)].join(','));
   });
   csvDownload('kavl-vs-lg.csv', L);
+});
+$('twCsvBtn').addEventListener('click', function(){
+  if (towerDirty) updateTower();
+  if (!lastTower) return;
+  var t = lastTower, L = ['Cooling Tower - Bell BCTI model check (data sheet BCTI05, Nov 1 2025)',
+    'Generated,' + new Date().toISOString().slice(0, 19).replace('T', ' '), '',
+    'WBT (°C),' + S.twb.toFixed(2), 'Required CWT (°C),' + t.cwtReq.toFixed(2), 'Range (°C),' + S.rng.toFixed(2),
+    'Flow (USGPM),' + t.dutyGpm.toFixed(0), 'Fill exponent m,' + S.m.toFixed(2), 'Minimum margin (°C),' + S.twMargin.toFixed(2),
+    'Suggested,' + (t.best ? t.best.b[0] : 'none'), '',
+    ['Model','Rated USGPM','L mm','B mm','H mm','Fans','Fan dia mm','CFM per fan','BHP per fan','Motor HP per fan','RPM','Op. weight kg',
+     'L/G rating','KaV/L rating','L/G duty','Predicted CWT (°C)','Margin (°C)'].join(',')];
+  t.res.forEach(function(x){
+    var b = x.b;
+    L.push([b[0], b[1], b[2], b[3], b[4], b[6], b[5], b[7], b[8], b[9], b[10], b[11], x.lgR.toFixed(3), x.kvR.toFixed(3), x.lgD.toFixed(3),
+            isFinite(x.cwt) ? x.cwt.toFixed(2) : '', isFinite(x.margin) ? x.margin.toFixed(2) : ''].join(','));
+  });
+  csvDownload('bell-bcti-model-check.csv', L);
 });
 $('ctiTblBtn').addEventListener('click', function(){
   var w = $('ctiTblWrap'); w.hidden = !w.hidden; this.textContent = w.hidden ? 'Show table' : 'Hide table';

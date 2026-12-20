@@ -8,6 +8,7 @@ Live version: https://ganapathysrene-dev.github.io/Cooling-Tower-/
 
 - **Merkel tab:** required KaV/L by Chebyshev four-point integration, cold and hot water temperatures, minimum enthalpy driving force, heat rejection in kW, TR (rejected heat) and CT tons, and the demand and supply curves against L/G. Water flow can be entered directly or calculated from the heat to reject, and L/G can be entered directly or calculated from the tower air flow. A table lists the required KaV/L, dry-air flow and air volume at each L/G up to the maximum feasible L/G.
 - **Approach vs WB tab:** approach and cold water temperature at any wet-bulb, heat load and water flow; approach against wet-bulb with a data table and CSV export; manufacturer-style performance curves at 90/100/110% flow or 80/100/120% load.
+- **Tower selection tab:** suggests a Bell Cooling Towers BCTI model (CTI series, data sheet BCTI05, Nov 2025) for the duty on the Merkel tab. Each model's fill characteristic is back-calculated from its catalogue rating at 100/90/83 °F; the tab shows the predicted cold water temperature and margin for every model near the duty, the full catalogue data for the suggested model, and a CSV export. Confirm the choice with Bell's certified selection.
 - **Water balance tab:** evaporation and blowdown using the formulas of the reference Excel sheet, drift as a percentage of circulating flow, and total make-up.
 - **Fan laws tab:** airflow and fan power against fan speed.
 - **Glossary tab:** definitions of every term. The same entries open in place from the i button beside each field.
@@ -38,7 +39,7 @@ Results are estimates for study and preliminary sizing, not certified selections
 
 ## Publishing an update
 
-Replace `index.html`, then change `CACHE_VERSION` in `sw.js` (for example from `cooling-tower-v10` to `cooling-tower-v11`). Without that change, phones that already installed the app keep showing the old copy.
+Replace `index.html`, then change `CACHE_VERSION` in `sw.js` (for example from `cooling-tower-v11` to `cooling-tower-v12`). Without that change, phones that already installed the app keep showing the old copy.
 
 ## Author
 
