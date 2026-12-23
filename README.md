@@ -8,14 +8,16 @@ Live version: https://ganapathysrene-dev.github.io/Cooling-Tower-/
 
 - **Merkel tab:** required KaV/L by Chebyshev four-point integration, cold and hot water temperatures, minimum enthalpy driving force, heat rejection in kW, TR (rejected heat) and CT tons, and the demand and supply curves against L/G. Water flow can be entered directly or calculated from the heat to reject, and L/G can be entered directly or calculated from the tower air flow. A table lists the required KaV/L, dry-air flow and air volume at each L/G up to the maximum feasible L/G.
 - **Approach vs WB tab:** approach and cold water temperature at any wet-bulb, heat load and water flow; approach against wet-bulb with a data table and CSV export; manufacturer-style performance curves at 90/100/110% flow or 80/100/120% load.
-- **Tower selection tab:** suggests a Bell Cooling Towers BCTI model (CTI series, data sheet BCTI05, Nov 2025) for the duty on the Merkel tab. Each model's fill characteristic is back-calculated from its catalogue rating at 100/90/83 °F; the tab shows the predicted cold water temperature and margin for every model near the duty, the full catalogue data for the suggested model, and a CSV export. Confirm the choice with Bell's certified selection.
-- **Water balance tab:** evaporation and blowdown using the formulas of the reference Excel sheet, drift as a percentage of circulating flow, and total make-up.
+- **Tower selection tab:** suggests a Bell Cooling Towers BCTI model (CTI series, data sheet BCTI05, Nov 2025) for the duty on the Merkel tab. Each model's fill characteristic is back-calculated from its catalogue rating at 100/90/83 °F; the tab shows the predicted cold water temperature and margin for every model near the duty, the full catalogue data for the suggested model, and a CSV export. Only models at 50 to 120% of rated flow are offered (this dashboard's own limit), the pick is repeated at five fill exponents, and duties outside CTI certification limits are flagged. Confirm the choice with Bell's certified selection.
+- **Water balance tab:** evaporation from a psychrometric mass and energy balance (entering dry-bulb and wet-bulb, saturated leaving air), drift as a percentage of circulating flow, blowdown = evaporation ÷ (cycles − 1) − drift, and total make-up. The reference Excel sheet's fixed 80% evaporation is shown for comparison.
 - **Fan laws tab:** airflow and fan power against fan speed.
 - **Glossary tab:** definitions of every term. The same entries open in place from the i button beside each field.
 
 ## Using it
 
-Open the live version, or open `index.html` in a browser. Each input and result has its own unit selector, and the All units switch sets every field to SI or IP at once. Calculations always run in SI, so changing units never changes a value. Export to PDF prints all tabs.
+Open the live version, or open `index.html` in a browser. Each input and result has its own unit selector, and the All units switch sets every field to SI or IP at once. Calculations always run in SI, so changing units never changes a value. Export to PDF prints all tabs. Duty report makes a one-page sheet in SI and IP.
+
+Inputs are kept between visits, and named projects can be saved. Both are stored only in the browser on that device; clearing site data deletes them.
 
 On the live version, `manifest.webmanifest` lets you add the dashboard to a phone's home screen, and `sw.js` caches it after the first visit so it keeps working offline.
 
@@ -25,7 +27,7 @@ On the live version, `manifest.webmanifest` lets you add the dashboard to a phon
 - Saturation pressure by Hyland–Wexler. Site pressure from altitude by the standard atmosphere.
 - Fill characteristic KaV/L = C·(L/G)^−m, with C fitted through the design point. The fill exponent m defaults to 0.65; replace it with the fill or tower supplier's value.
 - Off-design results assume the fan runs at full speed, so L/G scales with water flow.
-- Heat rejection = circulating flow (L/s) × 4.18 kJ/L·K × range, the same expression the water balance uses.
+- Heat rejection = circulating flow (L/s) × 4.18 kJ/L·K × range, 4.18 kJ/L·K being the reference sheet's constant.
 
 ## Limitations
 
@@ -39,7 +41,7 @@ Results are estimates for study and preliminary sizing, not certified selections
 
 ## Publishing an update
 
-Replace `index.html`, then change `CACHE_VERSION` in `sw.js` (for example from `cooling-tower-v11` to `cooling-tower-v12`). Without that change, phones that already installed the app keep showing the old copy.
+Replace `index.html`, then change `CACHE_VERSION` in `sw.js` (for example from `cooling-tower-v12` to `cooling-tower-v13`) and the version line in the page footer. Without that change, phones that already installed the app keep showing the old copy.
 
 ## Author
 

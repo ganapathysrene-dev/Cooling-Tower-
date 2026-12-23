@@ -132,6 +132,32 @@
     .legend i.dash { border-top-style: dashed; }
     .legend b { display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: middle; margin-right: 6px; }
 
+    .projbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; background: var(--panel); border: 1px solid var(--line); padding: 14px 16px; margin: 20px 0 0; }
+    .projbar label { display: grid; gap: 4px; font: 12px var(--sans); color: var(--dim); flex: 1 1 150px; min-width: 0; }
+    .projbar input, .projbar select { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 2px; font: 14px var(--sans); background: #fff; color: var(--ink); }
+    .projbar .tools { flex: 1 1 100%; }
+    .btn2 { background: var(--panel); color: var(--water); border: 1px solid var(--water); padding: 7px 14px; font: 600 12px var(--sans); cursor: pointer; border-radius: 2px; }
+    .btn2:disabled { color: var(--dim); border-color: var(--line); cursor: not-allowed; }
+    .proj-msg { font: 12px var(--sans); color: var(--dim); flex: 1 1 100%; }
+    .note { background: #f7efd9; border: 1px solid var(--gold); color: #5a4312; padding: 10px 14px; font: 13px/1.5 var(--sans); border-radius: 2px; margin-top: 12px; }
+    .note:empty { display: none; }
+
+    /* one-page duty sheet */
+    #report { display: none; }
+    body.report-mode .container { display: none; }
+    body.report-mode #report { display: block; max-width: 800px; margin: 0 auto; padding: 16px; font: 12px/1.4 var(--sans); }
+    .rp-tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; font: 13px var(--sans); }
+    .rp-page { background: #fff; border: 1px solid var(--line); padding: 18px; }
+    .rp-page h2 { margin: 0 0 6px; font: 700 21px Georgia, serif; }
+    .rp-page h3 { margin: 12px 0 2px; font: 600 11px var(--sans); text-transform: uppercase; letter-spacing: 0.08em; color: var(--clay); }
+    .rp-page table { font: 12px var(--sans); table-layout: fixed; }
+    .rp-page th, .rp-page td { padding: 3px 6px; white-space: normal; overflow-wrap: anywhere; }
+    .rp-page td:first-child { width: 40%; color: var(--dim); }
+    .rp-meta { border-bottom: 2px solid var(--ink); padding-bottom: 8px; }
+    .rp-page ul { margin: 4px 0 0; padding-left: 16px; }
+    .rp-foot { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 11px; color: var(--dim); }
+    .no-tower .rp-tower { display: none; }
+
     details { background: var(--panel); border: 1px solid var(--line); margin-bottom: 20px; }
     summary { cursor: pointer; padding: 12px 16px; font: 600 13px var(--sans); color: var(--water); }
     .det-body { padding: 0 16px 16px; }
@@ -174,6 +200,8 @@
       .panel.gloss { break-inside: auto; page-break-inside: auto; }
       .gloss dd { break-inside: avoid; } .gloss dt { break-after: avoid; }
       details > :not(summary) { display: block; }
+      body.report-mode #report { max-width: none; padding: 0; }
+      .rp-page { border: 0; padding: 0; }
       @page { margin: 12mm; }
     }
   </style>
@@ -191,6 +219,19 @@
         <div class="preset">All units <div class="seg" id="presetSeg"><button type="button" data-p="SI">SI</button><button type="button" data-p="IP">IP</button></div></div>
       </div>
     </header>
+
+    <div class="projbar no-print">
+      <label>Project name<input id="pj-name" type="text" maxlength="80" autocomplete="off"></label>
+      <label>Tower tag<input id="pj-tag" type="text" maxlength="40" autocomplete="off"></label>
+      <label>Saved projects<select id="pj-list"></select></label>
+      <div class="tools">
+        <button type="button" class="export-btn sm" id="pj-save">Save</button>
+        <button type="button" class="btn2" id="pj-del">Delete</button>
+        <button type="button" class="btn2" id="pj-new">New</button>
+        <button type="button" class="btn2" id="pj-report">Duty report</button>
+      </div>
+      <div class="proj-msg" id="pj-msg" role="status"></div>
+    </div>
 
     <nav id="tabs-nav" class="no-print"></nav>
 
@@ -216,11 +257,13 @@
             <div class="mode-row"><span class="mode-l">L/G from<!--ib:lgmode--></span>
               <div class="seg" id="lgModeSeg"><button type="button" data-v="direct" class="on">Direct input</button><button type="button" data-v="air">Air flow</button></div></div>
             <div class="mode-row"><span class="mode-l">Air volume measured at<!--ib:basis--></span>
-              <select id="airBasis"><option value="out">Fan outlet (induced draft)</option><option value="in">Air inlet (forced draft)</option></select></div>
+              <select id="airBasis" aria-label="Air volume measured at"><option value="out">Fan outlet (induced draft)</option><option value="in">Air inlet (forced draft)</option></select></div>
           </div>
           <div class="fields" id="heatFields" hidden style="margin-bottom:14px"></div>
           <div class="fields" id="airFields" hidden style="margin-bottom:14px"></div>
           <div class="fields" id="merkelFields"></div>
+          <div class="note" id="dbWarn"></div>
+          <div class="warning" id="flowWarn"></div>
           <div class="warning" id="lgWarn"></div>
           <div class="err" id="merkelErr"></div>
           <div class="explain" hidden></div>
@@ -336,8 +379,9 @@
         <div class="explain" hidden></div>
       </div>
       <div class="panel zone">
-        <div class="ptitle">Suggested tower<!--ib:towersel--></div>
+        <div class="ptitle">Suggested tower<!--ib:towersel--> <span style="margin-left:auto">Limits</span><!--ib:ctilim--></div>
         <div id="tw-suggest"></div>
+        <div class="note" id="tw-notes"></div>
         <div class="explain" hidden></div>
       </div>
       <div class="chart-box zone">
@@ -350,13 +394,14 @@
       </div>
     </div>
 
-    <!-- ============ TAB 3: WATER BALANCE (calculation unchanged) ============ -->
+    <!-- ============ TAB 3: WATER BALANCE ============ -->
     <div id="water" class="tabs">
-      <p class="intro">Consumptive water balance. Make-up = evaporation + blowdown + drift.</p>
+      <p class="intro">Consumptive water balance at the design duty. Evaporation comes from the moisture the air picks up, so it depends on dry-bulb, wet-bulb and L/G. Make-up = evaporation + blowdown + drift.</p>
       <div class="grid">
         <div class="panel zone">
           <div class="fields" id="waterFields"></div>
           <div class="ro" id="water-ro" style="margin:14px 0 0"></div>
+          <div class="note" id="dbWarn2"></div>
           <div class="err" id="waterErr"></div>
           <div class="explain" hidden></div>
         </div>
@@ -366,8 +411,10 @@
             <div class="stat water"><div class="stat-label">Evaporation<!--ib:evap--></div><div class="stat-line" id="w-evap"></div></div>
             <div class="stat sky"><div class="stat-label">Blowdown<!--ib:blowdown--></div><div class="stat-line" id="w-blow"></div></div>
             <div class="stat gold"><div class="stat-label">Drift<!--ib:drift--></div><div class="stat-line" id="w-drift"></div></div>
-            <div class="stat clay wide"><div class="stat-label">Make-up (daily)<!--ib:daily--></div><div class="stat-line" id="w-daily"></div></div>
+            <div class="stat clay wide"><div class="stat-label">Make-up (daily)<!--ib:daily--></div><div class="stat-line" id="w-daily"></div><div class="stat-sub">24 hours at the design duty</div></div>
           </div>
+          <div class="subline" id="w-ref"></div>
+          <div class="note" id="w-note"></div>
           <div class="explain" hidden></div>
         </div>
       </div>
@@ -405,19 +452,30 @@
           <li>Air enthalpy rises through the fill: h<sub>a</sub> = h<sub>a,in</sub> + (L/G)·Cp·ΔT<sub>w</sub>. Entering-air enthalpy is the saturated enthalpy at the entering WBT.</li>
           <li>Saturation pressure by Hyland–Wexler. Site pressure from altitude by the standard atmosphere.</li>
           <li>Supply curve KaV/L = C·(L/G)<sup>−m</sup>, with C fitted so supply equals demand at the design point.</li>
-          <li>Heat-load mode: flow (L/s) = Q ÷ (4.18 × range). Air-flow mode: L/G = water mass flow ÷ dry-air mass flow, with water at 995.7 kg/m³. Air volume converts to dry-air mass with v = 0.287042 (T + 273.15)(1 + 1.607858 W) ÷ P (ASHRAE): saturated leaving air at the fan outlet, or air saturated at the entering WBT at the inlet.</li>
-          <li>Tower selection: each Bell BCTI model's KaV/L at its catalogue rating (100/90/83 °F, sea level, catalogue water flow and fan air quantity taken as actual air at the fan outlet) sets C, with m from the Merkel tab. The predicted CWT is where that fill characteristic meets the demand at your duty, with the fans at catalogue speed.</li>
+          <li>Heat-load mode: flow (L/s) = Q ÷ (4.18 × range). Air-flow mode: L/G = water mass flow ÷ dry-air mass flow, with water at 995.7 kg/m³. Air volume converts to dry-air mass with v = 0.287042 (T + 273.15)(1 + 1.607858 W) ÷ P (ASHRAE): saturated leaving air at the fan outlet, or entering air at its dry-bulb and wet-bulb at the inlet.</li>
+          <li>Tower selection: each Bell BCTI model's KaV/L at its catalogue rating (100/90/83 °F, sea level, catalogue water flow and fan air quantity taken as actual air at the fan outlet) sets C, with m from the Merkel tab. The predicted CWT is where that fill characteristic meets the demand at your duty, with the fans at catalogue speed. Only models running at 50 to 120% of their rated flow are offered; that window is this dashboard's own limit on extrapolation, not a Bell figure.</li>
           <li>Off-design: fan at full speed, so air flow is fixed and L/G scales with water flow. Range = design range × load fraction ÷ flow fraction.</li>
           <li>Heat rejection Q = flow (L/s) × 4.18 kJ/L·K × range, the same expression the water balance uses. Merkel enthalpy terms use Cp = 4.186 kJ/kg·K.</li>
-          <li>Evaporation and blowdown formulas, constants and unit factors are kept exactly as in the reference Excel sheet: 80% of heat removed by evaporation, 860 kcal/h per kW, 560 kcal per litre evaporated. Drift = drift % × circulating flow.</li>
+          <li>Evaporation = dry air flow × (W<sub>out</sub> − W<sub>in</sub>). W<sub>in</sub> comes from the entering dry-bulb and wet-bulb. Leaving air is taken as saturated, at the temperature that closes the energy balance: G(h<sub>out</sub> − h<sub>in</sub>) = L·Cp·R + E·Cp·CWT. The reference sheet's fixed 80% method is shown beside it for comparison only.</li>
+          <li>Drift = drift % × circulating flow. Blowdown = evaporation ÷ (cycles − 1) − drift, because drift also carries dissolved solids out of the system. It is never less than zero.</li>
           <li>All calculations run in SI; unit selections change only what is entered and displayed. Range and approach convert as temperature differences (1 °C = 1.8 °F, no offset).</li>
         </ul>
       </div>
     </div>
 
     <footer>Estimates for study and preliminary sizing. <b>Not certified selections.</b> Merkel/Chebyshev per Ch. 40 Eq. (11); psychrometrics via Hyland–Wexler at site pressure. Validate against manufacturer curves (CTI-certified) before specifying.
+      <div>Version 12 · 23 December 2026</div>
       <div class="prepared">Prepared by <a href="https://www.linkedin.com/in/ganapathysre" target="_blank" rel="noopener">S. Ganapathy Srenevasan</a></div>
     </footer>
+  </div>
+
+  <div id="report">
+    <div class="rp-tools no-print">
+      <button type="button" class="export-btn sm" id="rp-print">Print / save as PDF</button>
+      <button type="button" class="btn2" id="rp-close">Back to dashboard</button>
+      <label><input type="checkbox" id="rp-tw" checked> Include suggested tower</label>
+    </div>
+    <div class="rp-page" id="rp-page"></div>
   </div>
 
 <script>
@@ -466,7 +524,7 @@ function solveApproach(rng, twb, LG, C, m, P){
 /* =================== units ===================
    Display = base × k (or to/fr for offset scales). Base units:
    temp °C · dtemp K · flow L/s · wflow L/s · daily m³/day · alt m · heat kW · pres kPa · enth kJ/kg.
-   Flow, water-loss and daily factors are the original file's factors, so water balance results are unchanged. */
+   Flow, water-loss and daily factors are the original file's factors. */
 var U = {
   temp:  {C:{l:'°C', to:function(v){return v;}, fr:function(v){return v;}}, F:{l:'°F', to:function(v){return v * 9 / 5 + 32;}, fr:function(v){return (v - 32) * 5 / 9;}}},
   dtemp: {C:{l:'°C', k:1}, F:{l:'°F', k:1.8}},
@@ -506,6 +564,7 @@ function unitSelect(dim, cur, opts){
 /* =================== glossary =================== */
 var G = {
   wbt:{t:'Entering wet-bulb temperature (WBT)', d:'The temperature a thermometer with a wetted wick settles at when air flows over it, where heat gained from the air balances heat lost to evaporation. It is the lowest temperature evaporative cooling can reach, so a tower can never cool water below the WBT of the air entering it. Design WBT is the site value the tower is selected for, usually an ASHRAE design condition such as the 0.4% or 1% annual value.'},
+  tdb:{t:'Entering dry-bulb temperature (DBT)', d:'Ordinary air temperature at the tower inlet. It does not change KaV/L, approach or cold water temperature, which follow the wet-bulb, but it sets how much moisture the air already holds and so how much water evaporates. At the same wet-bulb, hotter and drier air evaporates more water. Use the dry-bulb that occurs with your design wet-bulb. The starting value of 32 °C is only a placeholder.'},
   wbtNow:{t:'Current WBT', d:'WBT of the air actually entering the tower at the condition being checked. If warm, moist discharge air recirculates into the inlets, entering WBT runs above the ambient reading and the tower will do worse than this estimate shows.'},
   approach:{t:'Approach', d:'Cold water temperature minus entering-air WBT: how close the tower brings the water to its theoretical limit. A smaller approach needs more fill, more air or both, and tower size grows steeply as the approach is reduced. Approach, not range, is the measure of tower capability. For a fixed tower it widens as WBT falls.'},
   range:{t:'Range', d:'Hot water temperature minus cold water temperature. Range is set by heat load and water flow, R = Q ÷ (ṁ·Cp), not by tower size. More load at constant flow raises the range; more flow at constant load lowers it.'},
@@ -523,18 +582,18 @@ var G = {
   P:{t:'Site pressure', d:'Barometric pressure at the site, calculated from altitude with the standard atmosphere: 101.325 kPa at sea level.'},
   Q:{t:'Heat rejection', d:'Heat removed from the circulating water by the tower: Q = flow (L/s) × 4.18 kJ/L·K × range, in kW. It is shown in the selected unit and always also in TR (rejected heat) and CT tons, because the two "ton" conventions differ by 25%.'},
   TR:{t:'TR (rejected heat)', d:'Heat rejected at the tower in tons of refrigeration: 1 TR = 12,000 Btu/h = 3.517 kW. A chiller rejects its cooling capacity plus compressor input, so the tower\'s TR (rejected heat) is larger than the chiller\'s cooling capacity in TR, by about 25% for a typical electric chiller.'},
-  mbtu:{t:'MBH and MBtu/h', d:'MBH is 1,000 Btu/h = 0.293 kW, the usual HVAC meaning of M. Here MBtu/h means a million Btu/h = 293.07 kW, as on YORK performance reports (for example, Heat Rejection Capacity 11.13 MBtu/h = 3,262 kW); it is also written MMBtu/h. Check which one a datasheet means before entering it.'},
+  mbtu:{t:'MBH and MBtu/h', d:'MBH is 1,000 Btu/h = 0.293 kW, the usual HVAC meaning of M. Here MBtu/h means a million Btu/h = 293.07 kW, as on YORK performance reports (for example, 10 MBtu/h = 2,931 kW); it is also written MMBtu/h. Check which one a datasheet means before entering it.'},
   CTt:{t:'CT ton (cooling tower ton)', d:'15,000 Btu/h = 4.396 kW of heat rejection: the CTI nominal tower ton, equal to 3 USGPM cooled from 95 °F to 85 °F at 78 °F WBT. Because a typical electric chiller rejects about 1.25 kW per kW of cooling, one CT ton corresponds roughly to one TR of chiller cooling.'},
   supply:{t:'Demand and supply curves', d:'The demand curve is the KaV/L a duty requires at each L/G, for fixed WBT, approach and range; it rises steeply toward the L/G where the air saturates. The supply curve C·(L/G)<sup>−m</sup> is what the fill delivers. Where they cross is the operating L/G, here forced through the design point by fitting C.'},
   cheb:{t:'Chebyshev 4-point integration', d:'Numerical method for the Merkel integral. The driving force is evaluated at 10%, 40%, 60% and 90% of the range above the cold water temperature, and KaV/L = Cp·R/4 × the sum of the four reciprocals. The integration-point table lists those four points.'},
   offdesign:{t:'Off-design', d:'Any operating condition other than the design point: a different WBT, heat load or water flow. The estimator solves for the approach at which the fill\'s supply KaV/L equals the demand at that condition.'},
   cti:{t:'Performance curves (CTI style)', d:'Charts of CWT (or approach) against WBT for a set of water flows and heat loads around design, in the form tower manufacturers supply for CTI ATC-105 acceptance tests. "Vary flow" holds range at design, so load scales with flow, as on manufacturer curve sheets. "Vary load" holds flow at design, so range scales with load.'},
-  evap:{t:'Evaporation', d:'Water lost as vapour, the mechanism that cools the rest. Calculated as in the reference sheet: Q × 80% × 860 ÷ 560 litres per hour, with Q in kW, 80% the share of heat removed by evaporation (the rest leaves as sensible heat to the air), 860 kcal/h per kW and 560 kcal per litre evaporated.'},
+  evap:{t:'Evaporation', d:'Water lost as vapour, the mechanism that cools the rest: dry air flow × (humidity ratio leaving − humidity ratio entering), with the leaving air saturated. In hot, dry weather the entering air is itself cooled by evaporation, so the loss can exceed what the water\'s own heat would evaporate. The reference sheet uses a fixed 80% share instead (Q × 80% × 860 ÷ 560 litres per hour); that figure is shown for comparison.'},
   cycles:{t:'Cycles of concentration', d:'Ratio of dissolved solids in the circulating water to those in the make-up water. Evaporation leaves solids behind; higher cycles mean less blowdown but more scaling and corrosion risk. The limit is set by water treatment and make-up water quality.'},
-  blowdown:{t:'Blowdown', d:'Water deliberately drained from the basin to hold dissolved solids at the chosen cycles. Calculated as evaporation ÷ (cycles − 1).'},
+  blowdown:{t:'Blowdown', d:'Water deliberately drained from the basin to hold dissolved solids at the chosen cycles. Calculated as evaporation ÷ (cycles − 1) − drift, since drift removes dissolved solids too. If drift alone removes enough, blowdown is zero.'},
   drift:{t:'Drift', d:'Water carried out of the tower as droplets in the discharge air, set by the drift eliminator design and quoted as a percentage of circulating flow. Drift = drift % × circulating flow.'},
   makeup:{t:'Make-up', d:'Fresh water added to replace everything that leaves: make-up = evaporation + blowdown + drift.'},
-  daily:{t:'Make-up (daily)', d:'Make-up expressed per day, for water budgets and supply contracts. MLD is million litres per day.'},
+  daily:{t:'Make-up (daily)', d:'Make-up over 24 hours at the design duty. Real days run at part load and lower wet-bulb, so an annual budget needs hourly weather and load, not this figure × 365. Used for peak supply and storage, water budgets and supply contracts. MLD is million litres per day.'},
   speed:{t:'Fan speed', d:'Fan rotational speed as a percentage of design, typically set by a variable frequency drive (VFD).'},
   airflow:{t:'Airflow', d:'By the first fan law, airflow is proportional to speed: Q₂/Q₁ = N₂/N₁. Lower airflow raises L/G and widens the approach, so speed trim trades fan energy against cold water temperature.'},
   fanpower:{t:'Fan power', d:'By the third fan law, shaft power is proportional to speed cubed: P₂/P₁ = (N₂/N₁)³. At 80% speed the fan needs about 51% of design power. Motor and VFD losses at low speed make real savings slightly smaller.'},
@@ -549,22 +608,23 @@ var G = {
   heatIn:{t:'Heat to reject', d:'Total heat the tower must remove from the condenser water, in kW, kcal/h, Btu/h, MBH (1,000 Btu/h), MBtu/h (10⁶ Btu/h), TR (rejected heat) or CT tons. For a water-cooled chiller use cooling capacity plus compressor power input. Heat load sets the water flow once the range is chosen; it does not set L/G or KaV/L.'},
   lgmode:{t:'L/G from', d:'Choose whether L/G is entered directly or calculated from the tower air flow: L/G = water mass flow ÷ dry-air mass flow. Heat load alone cannot fix L/G, because the same duty can run with more air and less fill, or less air and more fill. The air flow comes from the tower or fan datasheet.'},
   airIn:{t:'Air flow', d:'Air moved through the tower by the fan. Enter it as dry-air mass flow (kg/s, kg/h, lb/h) or as volume (m³/s, m³/h, CFM). Volume is converted to dry-air mass using the specific volume of the air where it is measured, set by "Air volume measured at".'},
-  basis:{t:'Air volume measured at', d:'Where the air volume is stated. Induced-draft towers rate the fan at the outlet, where the leaving air is taken as saturated at the temperature at which its enthalpy equals the entering enthalpy plus the heat picked up. Forced-draft fans sit at the inlet; entering air is taken as saturated at the WBT, which overstates dry-air mass by about 3% when the entering air is hot and dry (35 °C DB / 24 °C WB).'},
+  basis:{t:'Air volume measured at', d:'Where the air volume is stated. Induced-draft towers rate the fan at the outlet, where the leaving air is taken as saturated at the temperature at which its enthalpy equals the entering enthalpy plus the heat picked up. Forced-draft fans sit at the inlet; its specific volume is taken at the entering dry-bulb and wet-bulb.'},
   maxlg:{t:'Maximum feasible L/G', d:'The L/G at which the air line first touches the saturation curve for the given WBT, approach and range. Required KaV/L rises steeply as L/G approaches it, and above it no amount of fill can meet the duty. The KaV/L vs L/G table lists the required KaV/L at each L/G up to this limit.'},
   dryair:{t:'Dry air flow', d:'Mass flow of dry air through the fill at the L/G in use: water mass flow ÷ L/G, with water at 995.7 kg/m³.'},
   airvol:{t:'Air volume', d:'Dry air flow × specific volume of the air at the chosen point, v = 0.287042 (T + 273.15)(1 + 1.607858 W) ÷ P in m³ per kg of dry air (ASHRAE). This is the volume the fan must move at that point.'},
-  towersel:{t:'Tower selection', d:'For each Bell BCTI model the dashboard back-calculates the fill characteristic from its catalogue rating (100 °F hot water, 90 °F cold water, 83 °F WBT) using the catalogue water flow and fan air quantity. It then predicts the cold water temperature that model gives at your WBT, range and flow, with its fans at catalogue speed. The suggested tower is the one with the smallest rated flow whose predicted CWT meets the required CWT with at least the chosen margin; ties go to the lower fan power.'},
+  towersel:{t:'Tower selection', d:'For each Bell BCTI model the dashboard back-calculates the fill characteristic from its catalogue rating (100 °F hot water, 90 °F cold water, 83 °F WBT) using the catalogue water flow and fan air quantity. It then predicts the cold water temperature that model gives at your WBT, range and flow, with its fans at catalogue speed. The suggested tower is the one with the smallest rated flow whose predicted CWT meets the required CWT with at least the chosen margin, among models running at 50 to 120% of rated flow; ties go to the lower fan power. The pick is repeated at other fill exponents, because m is not in the Bell data sheet and it can change the answer.'},
   margin:{t:'Margin on CWT', d:'Required CWT minus predicted CWT. A positive margin means the model cools below the required temperature. The minimum margin covers uncertainty in the back-calculation (fill exponent, catalogue rounding, air density basis), so confirm the choice with the supplier\'s certified selection.'},
+  ctilim:{t:'CTI certification limits', d:'CTI STD-201 certifies thermal performance of evaporative towers only within set limits, as published by manufacturers: WBT 10 to 32.2 °C, range at least 2.2 °C, approach at least 2.8 °C (5 °F), entering water up to 51.7 °C and barometric pressure 91.4 to 105 kPa (sea level to roughly 850 m). A duty outside them cannot carry a CTI-certified rating, so ask the supplier for a performance guarantee and a site test.'},
   ratingpt:{t:'Catalogue rating point', d:'Bell rates the BCTI series at 100 °F hot water, 90 °F cold water and 83 °F WBT: 37.8 °C / 32.2 °C / 28.3 °C, a 5.6 °C range and 3.9 °C approach. The table shows the L/G and KaV/L each model reaches at that point.'},
   bellsfx:{t:'Bell model suffixes', d:'As the data sheet shows: S models use smaller, faster fans; X and XE run at 570 rpm (475 rpm on the largest fans); L and LE use larger fans at about 350 rpm with lower fan power; the E versions move more air and are rated for more flow. H marks the multi-cell models from 240 upward.'},
   hw:{t:'Hyland–Wexler equation', d:'The ASHRAE correlation for the saturation pressure of water vapour as a function of temperature, used here for every saturated enthalpy.'},
   dtemp:{t:'Temperature difference units', d:'Range and approach are differences, not temperatures, so they convert as 1 °C = 1.8 °F with no 32° offset. A 6 °C range is a 10.8 °F range.'}
 };
 var G_GROUPS = [
-  {t:'Merkel inputs', k:['wbt','approach','range','lg','flow','m','alt','flowmode','heatIn','lgmode','airIn','basis']},
+  {t:'Merkel inputs', k:['wbt','tdb','approach','range','lg','flow','m','alt','flowmode','heatIn','lgmode','airIn','basis']},
   {t:'Merkel results', k:['kavl','C','cwt','hwt','mindh','P','maxlg','dryair','airvol','Q','TR','CTt','mbtu','supply','cheb']},
   {t:'Off-design', k:['offdesign','wbtNow','load','flowPct','cti','fanfull']},
-  {t:'Tower selection', k:['towersel','margin','ratingpt','bellsfx']},
+  {t:'Tower selection', k:['towersel','margin','ctilim','ratingpt','bellsfx']},
   {t:'Water balance', k:['makeup','evap','blowdown','drift','cycles','daily']},
   {t:'Fan laws', k:['speed','airflow','fanpower','affinity']},
   {t:'Method', k:['merkel','drive','hsat','hw','counter','nosol','dtemp']}
@@ -574,7 +634,7 @@ function ib(k){ return '<button type="button" class="ib no-print" data-g="' + k 
 document.querySelector('.container').innerHTML = document.querySelector('.container').innerHTML.replace(/<!--ib:(\w+)-->/g, function(_, k){ return ib(k); });
 
 /* =================== state (always SI) =================== */
-var S = { twb:24, app:4.5, rng:6, lg:1.2, flow:150, m:0.65, alt:0,
+var S = { twb:24, tdb:32, app:4.5, rng:6, lg:1.2, flow:150, m:0.65, alt:0,
           wbtNow:26, load:100, flowPct:100,
           cyc:4, drift:0.005, spd:100, fam:'flow', yMode:'app',
           flowMode:'flow', Qin:3762, lgMode:'direct', basis:'out', airVal:110, airUnit:'v:m3s', twMargin:0.2 };
@@ -583,6 +643,7 @@ var RHOW = 995.7;   // kg/m³, water mass flow for L/G
 /* =================== input fields =================== */
 var DEF = {
   twb:    {label:'Entering air wet-bulb', dim:'temp',  u:'C',  min:10,   max:35,    g:'wbt'},
+  tdb:    {label:'Entering air dry-bulb', dim:'temp',  u:'C',  min:5,    max:55,    g:'tdb'},
   app:    {label:'Approach',              dim:'dtemp', u:'C',  min:0.5,  max:15,    g:'approach'},
   rng:    {label:'Range',                 dim:'dtemp', u:'C',  min:1,    max:20,    g:'range'},
   lg:     {label:'Water/air ratio L/G',   unit:'',           min:0.3,  max:3,     g:'lg'},
@@ -661,6 +722,7 @@ function showErrs(){
     Object.keys(fieldEls).forEach(function(k){
       if (bad[k] && fieldEls[k].some(function(e){ return e.errId === id; })) msgs.push(bad[k]);
     });
+    if (id === 'merkelErr' && bad.air) msgs.push(bad.air);
     $(id).textContent = msgs.length ? msgs.join(' ') + ' Last valid value kept.' : '';
   });
 }
@@ -800,9 +862,9 @@ function csvDownload(name, lines){
 
 /* =================== build UI =================== */
 addFields('heatFields', ['Qin'], 'merkelErr');
-addFields('merkelFields', ['twb','app','rng','lg','flow','m','alt'], 'merkelErr');
+addFields('merkelFields', ['twb','tdb','app','rng','lg','flow','m','alt'], 'merkelErr');
 addFields('estFields', ['wbtNow','load','flowPct'], 'estErr');
-addFields('waterFields', ['flow','cyc','drift'], 'waterErr');
+addFields('waterFields', ['tdb','flow','cyc','drift'], 'waterErr');
 addFields('fanFields', ['spd'], 'fanErr');
 addFields('twFields', ['twMargin'], 'twErr');
 $('twUnits').innerHTML = [['temp','C','Temperature'],['flow','GPM','Flow'],['airv','CFM','Air'],['power','hp','Power'],['mass','kg','Weight']].map(function(d){
@@ -825,6 +887,7 @@ addOut('e-rng', 'dtemp', 'C', 2);
 // water balance outputs: original option lists and 3 / 2 decimals
 var WOPT = ['Ls','Lhr','Lday','GPM','m3hr'];
 ['w-evap','w-blow','w-drift'].forEach(function(id){ var o = addOut(id, 'wflow', 'Ls', 3, WOPT); o.raw = true; });
+outs['w-evap'].after = function(){ updateWater(); };
 var mk = addOut('w-makeup', 'wflow', 'Ls', 3, ['Ls','Lhr','Lday','GPM','m3s','m3hr']); mk.raw = true;
 var dl = addOut('w-daily', 'daily', 'm3d', 2); dl.raw = true;
 
@@ -844,14 +907,14 @@ var AIROPT = [['m:kgs','kg/s'],['m:kgh','kg/h'],['m:lbh','lb/h'],['v:m3s','m³/s
     if (inp.value.trim() === '' || !isFinite(v) || v <= 0){
       bad.air = 'Air flow must be greater than zero.'; inp.classList.add('bad');
     } else { delete bad.air; inp.classList.remove('bad'); S.airVal = v; }
-    $('merkelErr').textContent = bad.air ? bad.air + ' Last valid value kept.' : '';
+    showErrs();
     update();
   });
   sel.addEventListener('change', function(){
     var parts = sel.value.split(':');
     // same physical air flow, new unit: convert through the current dry-air mass flow and specific volume
     var v = parts[0] === 'm' ? toU('airm', parts[1], shared.mAir) : toU('airv', parts[1], shared.mAir * shared.vBasis);
-    S.airVal = v; S.airUnit = sel.value; delete bad.air; inp.classList.remove('bad');
+    S.airVal = v; S.airUnit = sel.value; delete bad.air; inp.classList.remove('bad'); showErrs();
     inp.value = String(+v.toFixed(parts[1] === 'kgs' || parts[1] === 'm3s' ? 2 : 0));
     update();
   });
@@ -882,6 +945,7 @@ function wireMode(id, key, onSwitch){
 }
 wireMode('flowModeSeg', 'flowMode', function(v){
   if (v === 'heat'){ S.Qin = heatRejection(S.flow, S.rng); syncField('Qin'); }   // start from the current duty, no jump
+  if (v !== 'heat') delete bad.Qin;
   $('heatFields').hidden = v !== 'heat';
   setCalc('flow', v === 'heat');
 });
@@ -891,6 +955,7 @@ wireMode('lgModeSeg', 'lgMode', function(v){
     S.airVal = parts[0] === 'm' ? toU('airm', parts[1], shared.mAir) : toU('airv', parts[1], shared.mAir * shared.vBasis);
     window._airInp.value = String(+S.airVal.toFixed(2)); delete bad.air; window._airInp.classList.remove('bad');
   }
+  if (v !== 'air') delete bad.air;
   $('airFields').hidden = v !== 'air';
   setCalc('lg', v === 'air');
 });
@@ -1149,8 +1214,27 @@ function bellRate(){
 }
 function twSel(dim){ return $('twUnits').querySelector('select[data-tw="' + dim + '"]').value; }
 
+var FLOW_LO = 0.5, FLOW_HI = 1.2;   // share of rated flow a model may run at; this dashboard's limit, not Bell's
+var M_CHECK = [0.3, 0.5, 0.65, 0.8, 1];
+function twOrder(a, c){ return a.b[1] - c.b[1] || a.bhpT - c.bhpT || a.b[11] - c.b[11]; }
+function pickAtM(res, m, P){         // same rule as the main pick, without solving every cold water temperature
+  var ok = res.filter(function(x){
+    return x.inFlow && x.kvR * Math.pow(x.lgR / x.lgD, m) >= demandKaVL(S.twb, S.app - S.twMargin + 1e-9, S.rng, x.lgD, P);
+  }).sort(twOrder);
+  return ok[0] ? ok[0].b[0] : null;
+}
+function ctiNotes(P){
+  var n = [], hwt = S.twb + S.app + S.rng;
+  if (S.twb < 10 - 1e-6 || S.twb > 32.23) n.push('wet-bulb outside 10 to 32.2 °C');
+  if (S.rng < 4 / 1.8 - 0.005) n.push('range below 2.2 °C');
+  if (S.app < 5 / 1.8 - 0.005) n.push('approach below 2.8 °C');
+  if (hwt > 51.7) n.push('hot water above 51.7 °C');
+  if (P < 91400 || P > 105000) n.push('site pressure ' + fmt(P / 1000, 1) + ' kPa, outside 91.4 to 105 kPa');
+  return n;
+}
+
 function updateTower(){
-  towerDirty = false;
+  towerDirty = false; $('tw-notes').innerHTML = '';
   var tu = twSel('temp'), fu = twSel('flow'), au = twSel('airv'), pu = twSel('power'), mu = twSel('mass');
   var tl = U.temp[tu].l, P = pressureAtAltitude(S.alt), dutyGpm = S.flow / 0.0630902, cwtReq = S.twb + S.app;
   function T(v){ return fmt(toU('temp', tu, v)) + ' ' + tl; }
@@ -1169,15 +1253,18 @@ function updateTower(){
   var rated = bellRate();
   var res = BELL.map(function(b, i){
     var r = rated[i], C = r.kv * Math.pow(r.lg, S.m), lgD = lgFromAir(dutyGpm, b[7] * b[6], S.twb, S.rng, P);
-    var A = solveApproach(S.rng, S.twb, lgD, C, S.m, P), cwt = S.twb + A;
-    return {b:b, lgR:r.lg, kvR:r.kv, lgD:lgD, kvD:C * Math.pow(lgD, -S.m), cwt:cwt, margin:cwtReq - cwt, bhpT:b[8] * b[6]};
+    var A = solveApproach(S.rng, S.twb, lgD, C, S.m, P), cwt = S.twb + A, fr = dutyGpm / b[1];
+    return {b:b, fr:fr, inFlow:fr >= FLOW_LO - 1e-9 && fr <= FLOW_HI + 1e-9, lgR:r.lg, kvR:r.kv, lgD:lgD, kvD:C * Math.pow(lgD, -S.m), cwt:cwt, margin:cwtReq - cwt, bhpT:b[8] * b[6]};
   });
-  var ok = res.filter(function(x){ return isFinite(x.margin) && x.margin >= S.twMargin - 1e-9; });
-  ok.sort(function(a, c){ return a.b[1] - c.b[1] || a.bhpT - c.bhpT || a.b[11] - c.b[11]; });
+  var ok = res.filter(function(x){ return x.inFlow && isFinite(x.margin) && x.margin >= S.twMargin - 1e-9; });
+  ok.sort(twOrder);
   var best = ok[0] || null;
 
+  var small = Math.min.apply(null, BELL.map(function(b){ return b[1]; }));
   if (!best){
-    $('tw-suggest').innerHTML = '<div class="warning">No single BCTI model meets the required CWT with this margin. Consider towers in parallel (split the flow) or ask Bell for a custom selection.</div>';
+    $('tw-suggest').innerHTML = '<div class="warning">' + (dutyGpm < FLOW_LO * small
+      ? 'The flow is below 50% of the smallest BCTI model (' + FL(small) + ' rated), so no model is offered.'
+      : 'No single BCTI model running at 50 to 120% of its rated flow meets the required CWT with this margin. Consider towers in parallel (split the flow) or ask Bell for a custom selection.') + '</div>';
   } else {
     var b = best.b, twins = ok.filter(function(x){ return x !== best && x.b[1] === b[1] && x.b[7] * x.b[6] === b[7] * b[6]; });
     var rows = [
@@ -1203,21 +1290,29 @@ function updateTower(){
         return x.b[0] + ' (' + x.b[6] + ' × ' + x.b[5] + ' mm fans at ' + x.b[10] + ' rpm, ' + PW(x.bhpT) + ' BHP, ' + MS(x.b[11]) + ')'; }).join('; ') + '.</div>' : '');
   }
 
+  var picks = M_CHECK.map(function(m){ return {m:m, p:pickAtM(res, m, P)}; }), cti = ctiNotes(P), notes = [];
+  var varies = picks.some(function(x){ return x.p !== picks[0].p; });
+  if (best || varies) notes.push((varies ? '<b>The pick depends on the fill exponent m:</b> ' : 'Same pick at every fill exponent checked: ') +
+    picks.map(function(x){ return 'm ' + x.m + ' → ' + (x.p || 'none'); }).join('; ') + '.' + (varies ? ' Ask Bell for the tested m before relying on one model.' : ''));
+  if (cti.length) notes.push('<b>Outside CTI certification limits:</b> ' + cti.join('; ') + '. Ask for a supplier performance guarantee.');
+  else if (best && best.cwt - S.twb < 5 / 1.8 - 0.005) notes.push('This model is predicted to reach an approach of ' + DT(best.cwt - S.twb).slice(1) + ', closer than the 2.8 °C (5 °F) CTI certifies. Treat the margin as indicative.');
+  $('tw-notes').innerHTML = notes.join('<br>');
+
   // table: models from 85% of the duty flow up to twice it (or past the suggestion)
   var hi = Math.max(2 * dutyGpm, best ? best.b[1] * 1.25 : 0);
   var list = res.filter(function(x){ return x.b[1] >= 0.85 * dutyGpm && x.b[1] <= hi; });
   if (!list.length) list = res.slice().sort(function(a, c){ return Math.abs(a.b[1] - dutyGpm) - Math.abs(c.b[1] - dutyGpm); }).slice(0, 12);
   list.sort(function(a, c){ return a.b[1] - c.b[1] || a.bhpT - c.bhpT; });
   $('tw-sub').textContent = list.length + ' models, sorted by rated flow. Meets = predicted CWT at or below ' + T(cwtReq) + ' with at least ' +
-    fmt(toU('dtemp', tu, S.twMargin)) + ' ' + tl + ' margin. Highlighted row is the suggestion.';
+    fmt(toU('dtemp', tu, S.twMargin)) + ' ' + tl + ' margin. Highlighted row is the suggestion. † = outside 50 to 120% of rated flow, not offered.';
   $('tw-head').innerHTML = '<tr><th>Model</th><th>Rated flow</th><th>Predicted CWT (' + tl + ')</th><th>Margin (' + tl + ')</th><th>Fans</th><th>BHP (' + U.power[pu].l + ')</th><th>Weight (' + U.mass[mu].l + ')</th></tr>';
   $('tw-body').innerHTML = list.map(function(x){
     var meets = isFinite(x.margin) && x.margin >= S.twMargin - 1e-9;
-    return '<tr' + (x === best ? ' class="hl"' : '') + '><td>' + x.b[0] + '</td><td>' + FL(x.b[1]) + '</td><td>' + fmt(toU('temp', tu, x.cwt)) +
+    return '<tr' + (x === best ? ' class="hl"' : '') + '><td>' + x.b[0] + (x.inFlow ? '' : ' †') + '</td><td>' + FL(x.b[1]) + '</td><td>' + fmt(toU('temp', tu, x.cwt)) +
       '</td><td class="' + (meets ? 'ok' : 'no') + '">' + (isFinite(x.margin) ? (x.margin >= 0 ? '+' : '') + fmt(toU('dtemp', tu, x.margin)) : '—') + '</td><td>' + x.b[6] + ' × ' + x.b[5] +
       '</td><td>' + fmtN(toU('power', pu, x.bhpT), 1) + '</td><td>' + fmtN(toU('mass', mu, x.b[11]), 0, U.mass[mu].loc) + '</td></tr>';
   }).join('');
-  lastTower = {res:res, best:best, tl:tl, tu:tu, cwtReq:cwtReq, dutyGpm:dutyGpm};
+  lastTower = {res:res, best:best, tl:tl, tu:tu, cwtReq:cwtReq, dutyGpm:dutyGpm, picks:picks, varies:varies, cti:cti};
 }
 
 function heatRejection(flowLs, rng){ return flowLs * 4.18 * rng; }   // kW, as in the water balance
@@ -1231,7 +1326,24 @@ function leavingAirT(LG, P){    // saturated leaving air whose enthalpy = enteri
   for (var i = 0; i < 60; i++){ var mid = (lo + hi) / 2; if (hSat(mid, P) < h2) lo = mid; else hi = mid; }
   return (lo + hi) / 2;
 }
-function vBasisAt(LG, P){ return S.basis === 'in' ? specVolSat(S.twb, P) : specVolSat(leavingAirT(LG, P), P); }
+function wSat(T, P){ var pw = pws(T); return 0.621945 * pw / (P - pw); }
+function dbUsed(){ return Math.max(S.tdb, S.twb); }
+function inletWraw(P){          // humidity ratio of entering air from dry-bulb and wet-bulb (ASHRAE Fundamentals)
+  var t = dbUsed(), w = S.twb;
+  return ((2501 - 2.326 * w) * wSat(w, P) - 1.006 * (t - w)) / (2501 + 1.86 * t - 4.186 * w);
+}
+function inletW(P){ return Math.max(0, inletWraw(P)); }
+function evapFraction(LG, P){   // water evaporated per unit of circulating water, leaving air saturated
+  var t = dbUsed(), Wi = inletW(P), Tc = S.twb + S.app;
+  var need = 1.006 * t + Wi * (2501 + 1.86 * t) + LG * CP * S.rng, lo = 0, hi = 80;
+  for (var i = 0; i < 60; i++){
+    var mid = (lo + hi) / 2;
+    if (hSat(mid, P) - (wSat(mid, P) - Wi) * CP * Tc < need) lo = mid; else hi = mid;
+  }
+  return (wSat(lo, P) - Wi) / LG;
+}
+function specVolIn(P){ return 0.287042 * (dbUsed() + 273.15) * (1 + 1.607858 * inletW(P)) / (P / 1000); }
+function vBasisAt(LG, P){ return S.basis === 'in' ? specVolIn(P) : specVolSat(leavingAirT(LG, P), P); }
 function maxFeasibleLG(P){
   function ok(L){ return merkel(S.twb, S.app, S.rng, L, P).minDh > 0; }
   var lo = 0.01, hi = 20;
@@ -1255,6 +1367,11 @@ function resolveInputs(){
     }
     S.lg = lg; syncField('lg');
   }
+  $('flowWarn').textContent = S.flowMode === 'heat' && (S.flow > DEF.flow.max || S.flow < DEF.flow.min)
+    ? 'Calculated flow is ' + fmtN(S.flow, 1) + ' L/s, outside the ' + DEF.flow.min + ' to ' + fmtN(DEF.flow.max, 0) + ' L/s this dashboard is meant for. Check the heat load, its unit and the range.' : '';
+  var db = S.tdb < S.twb - 1e-9 ? 'Dry-bulb is below the wet-bulb, which is not possible. Entering air is treated as saturated at the wet-bulb until you correct it.'
+    : inletWraw(P) < 0 ? 'This dry-bulb and wet-bulb pair would need air with negative moisture. Check both values. Evaporation is calculated with completely dry air.' : '';
+  $('dbWarn').textContent = db; $('dbWarn2').textContent = db;
   $('lgWarn').textContent = (S.lgMode === 'air' && (S.lg < 0.3 || S.lg > 3))
     ? 'Calculated L/G is ' + fmt(S.lg, 2) + ', outside the usual 0.3 to 3. Check the air flow value, its unit and where it is measured.' : '';
 }
@@ -1429,30 +1546,26 @@ function updateApproach(){
   lastCti = {unit:cl, fam:fam, rows:ctiRows, mode:S.fam};
 }
 
-/* ---- Water balance: evaporation and blowdown exactly as in the original file; drift unit error corrected ---- */
+/* ---- Water balance: evaporation by psychrometric mass and energy balance; drift counted once ---- */
+var lastWater = null;
 function updateWater(){
-  var flow = S.flow;                         // L/s
-  $('water-ro').innerHTML = 'Range <b>' + fmt(S.rng) + ' °C / ' + fmt(S.rng * 1.8) + ' °F</b> (from Merkel tab) · Heat rejected Q <b>' + fmtN(heatRejection(flow, S.rng), 0) + ' kW</b> ' + trLine(heatRejection(flow, S.rng), 'kW') + (S.flowMode === 'heat' ? ' · Flow calculated from the heat load on the Merkel tab' : '');
+  var flow = S.flow, P = shared.P, Q = heatRejection(flow, S.rng), ok = shared.feasible;
+  var frac = ok ? evapFraction(S.lg, P) : NaN;
+  var evap = frac * flow, drift = S.drift / 100 * flow;          // L/s
+  var solids = evap / (S.cyc - 1);                               // total bleed (blowdown + drift) the cycles need
+  var blow = Math.max(0, solids - drift), makeup = evap + blow + drift, daily = makeup * 86.4;
+  setOut('w-evap', evap); setOut('w-blow', blow); setOut('w-drift', drift);
+  setOut('w-makeup', makeup); setOut('w-daily', daily);
 
-  // Heat balance method from Excel sheet
-  var cp = 4.18;                             // kJ/L.K
-  var dT = S.rng;
-  var Q = flow * cp * dT;                    // kW
-  var efficiency = 0.8;                      // fixed at 80% per Excel reference
-  var Qprime = Q * efficiency;               // kW
-  var hEvap = 560;                           // kCal/L
-  var QprimekCal = Qprime * 860;             // kCal/hr
-  var evapLperHr = QprimekCal / hEvap;       // L/hr
-  var evapLperSec = evapLperHr / 3600;       // L/s
-  var blowdownLperHr = S.cyc > 1 ? evapLperHr / (S.cyc - 1) : 0;
-  var blowdownLperSec = blowdownLperHr / 3600;
-  var driftLperSec = (S.drift / 100) * flow; // drift % of circulating flow (L/s) gives L/s directly
-  var driftLperHr = driftLperSec * 3600;
-  var makeupLperSec = evapLperSec + blowdownLperSec + driftLperSec;
-  var makeupM3perDay = makeupLperSec * 86400 / 1000;
-
-  setOut('w-evap', evapLperSec); setOut('w-blow', blowdownLperSec); setOut('w-drift', driftLperSec);
-  setOut('w-makeup', makeupLperSec); setOut('w-daily', makeupM3perDay);
+  var Wi = inletW(P), rh = P * Wi / (0.621945 + Wi) / pws(dbUsed()) * 100;
+  $('water-ro').innerHTML = 'WBT <b>' + fmt(S.twb) + ' °C / ' + fmt(S.twb * 1.8 + 32) + ' °F</b> · RH <b>' + fmt(rh, 0) + '%</b> · range <b>' + fmt(S.rng) + ' °C / ' + fmt(S.rng * 1.8) +
+    ' °F</b> · L/G <b>' + fmt(S.lg) + '</b> (from Merkel tab) · Heat rejected Q <b>' + fmtN(Q, 0) + ' kW</b> ' + trLine(Q, 'kW') +
+    (S.flowMode === 'heat' ? ' · Flow calculated from the heat load on the Merkel tab' : '');
+  var ref = Q * 0.8 * 860 / 560 / 3600, u = outs['w-evap'].sel.value, ul = ' ' + U.wflow[u].l;   // reference sheet, L/s
+  $('w-ref').textContent = 'Evaporation is ' + fmt(frac * 100) + '% of circulating flow. Reference sheet (fixed 80%): ' + fmt(toU('wflow', u, ref), 3) + ul + ', ' + fmt(ref / flow * 100) + '%.';
+  $('w-note').textContent = !ok ? 'The Merkel tab duty is infeasible, so there is no air balance to work from. Fix it there first.'
+    : solids < drift ? 'Drift alone removes more solids than ' + fmt(S.cyc, 1) + ' cycles need, so blowdown is zero and the water will only reach ' + fmt((evap + drift) / drift, 1) + ' cycles.' : '';
+  lastWater = {evap:evap, drift:drift, blow:blow, makeup:makeup, daily:daily, frac:frac, rh:rh};
 }
 
 function updateFan(){
@@ -1473,6 +1586,7 @@ function update(){
   resolveInputs(); updateMerkel(); updateApproach(); updateWater(); updateFan();
   towerDirty = true;
   if ($('tower').classList.contains('show')) updateTower();
+  autosave();
 }
 
 // heat unit change on the Merkel tab also refreshes the estimator line
@@ -1535,12 +1649,161 @@ $('ctiTblBtn').addEventListener('click', function(){
   var w = $('ctiTblWrap'); w.hidden = !w.hidden; this.textContent = w.hidden ? 'Show table' : 'Hide table';
 });
 
+/* =================== projects (kept in this browser only) =================== */
+var KEY_LAST = 'coolingtower.last', KEY_PROJ = 'coolingtower.projects', ready = false, openName = '';
+var ENUMS = {fam:['flow','load'], yMode:['app','cwt'], flowMode:['flow','heat'], lgMode:['direct','air'], basis:['out','in'], airUnit:AIROPT.map(function(o){ return o[0]; })};
+var DEFAULTS = JSON.parse(JSON.stringify(S));
+function store(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e){ return false; } }
+function load(k){ try { return JSON.parse(localStorage.getItem(k)); } catch (e){ return null; } }
+function esc(t){ return String(t).replace(/[&<>"']/g, function(c){ return '&#' + c.charCodeAt(0) + ';'; }); }
+function unitSelects(){            // stable key: nearest parent with an id + position inside it
+  var seen = {};
+  return Array.prototype.map.call(document.querySelectorAll('.container select[data-dim]'), function(s){
+    var id = s.closest('[id]').id;
+    seen[id] = (seen[id] || 0) + 1;
+    return {k:id + ':' + seen[id], s:s};
+  });
+}
+function snapshot(){
+  var u = {}; unitSelects().forEach(function(x){ u[x.k] = x.s.value; });
+  return {v:1, name:$('pj-name').value.trim(), tag:$('pj-tag').value.trim(), S:JSON.parse(JSON.stringify(S)), units:u};
+}
+function setSeg(id, v){ Array.prototype.forEach.call($(id).querySelectorAll('button'), function(b){ b.classList.toggle('on', b.getAttribute('data-v') === v); }); }
+function restore(d){
+  var src = d && d.S || {};
+  Object.keys(DEFAULTS).forEach(function(k){
+    var v = src[k], def = DEF[k];
+    // calculated flow and L/G may lie outside the entry limits, so they are recalculated rather than range-checked
+    var good = ENUMS[k] ? ENUMS[k].indexOf(v) >= 0 : typeof v === 'number' && isFinite(v) && (def ? v >= def.min - 1e-9 && v <= def.max + 1e-9 : v > 0);
+    S[k] = good ? v : DEFAULTS[k];
+  });
+  bad = {};
+  if (d && d.units) unitSelects().forEach(function(x){
+    var v = d.units[x.k];
+    if (typeof v === 'string' && Array.prototype.some.call(x.s.options, function(o){ return o.value === v; })) x.s.value = v;
+  });
+  var airSel = $('airFields').querySelector('select'); airSel.value = S.airUnit;
+  window._airInp.value = String(+S.airVal.toFixed(2)); window._airInp.classList.remove('bad');
+  $('airBasis').value = S.basis;
+  setSeg('flowModeSeg', S.flowMode); setSeg('lgModeSeg', S.lgMode); setSeg('famSeg', S.fam); setSeg('ySeg', S.yMode);
+  $('heatFields').hidden = S.flowMode !== 'heat'; $('airFields').hidden = S.lgMode !== 'air';
+  setCalc('flow', S.flowMode === 'heat'); setCalc('lg', S.lgMode === 'air');
+  Object.keys(fieldEls).forEach(function(k){ syncField(k); });
+  $('pj-name').value = d && typeof d.name === 'string' ? d.name : ''; $('pj-tag').value = d && typeof d.tag === 'string' ? d.tag : '';
+  showErrs(); update();
+  Object.keys(outs).forEach(function(k){ renderOut(outs[k]); });
+}
+var saveTimer = 0;
+function autosave(){ if (!ready) return; clearTimeout(saveTimer); saveTimer = setTimeout(flushSave, 300); }
+function flushSave(){ if (ready){ clearTimeout(saveTimer); var d = snapshot(); d.open = openName; store(KEY_LAST, d); } }
+window.addEventListener('pagehide', flushSave);
+document.addEventListener('visibilitychange', function(){ if (document.hidden) flushSave(); });
+document.addEventListener('change', autosave);
+function projects(){ var p = load(KEY_PROJ); return Array.isArray(p) ? p.filter(function(x){ return x && typeof x.name === 'string' && x.name; }) : []; }
+function listProjects(){
+  var l = $('pj-list'), ps = projects().sort(function(a, b){ return a.name.localeCompare(b.name); });
+  l.innerHTML = '<option value="">' + (ps.length ? 'Open a project…' : 'None saved yet') + '</option>' + ps.map(function(p){
+    return '<option value="' + esc(p.name) + '">' + esc(p.name) + (p.tag ? ' (' + esc(p.tag) + ')' : '') + '</option>'; }).join('');
+  if (!ps.some(function(p){ return p.name === openName; })) openName = '';
+  l.value = openName; $('pj-del').disabled = !openName;
+}
+function msg(t){ $('pj-msg').textContent = t; }
+$('pj-name').addEventListener('input', autosave); $('pj-tag').addEventListener('input', autosave);
+$('pj-save').addEventListener('click', function(){
+  var d = snapshot(), ps = projects();
+  if (!d.name){ msg('Enter a project name first.'); $('pj-name').focus(); return; }
+  if (Object.keys(bad).length){ msg('Correct the highlighted input before saving.'); return; }
+  var exists = ps.some(function(p){ return p.name === d.name; });
+  if (exists && d.name !== openName && !confirm('Replace the saved project "' + d.name + '"?')) return;
+  ps = ps.filter(function(p){ return p.name !== d.name; }); ps.push(d);
+  if (!store(KEY_PROJ, ps)){ msg('This browser did not allow saving. Private mode or full storage is the usual cause.'); return; }
+  openName = d.name; listProjects(); flushSave(); msg('Saved in this browser on this device.');
+});
+$('pj-list').addEventListener('change', function(){
+  var n = this.value, p = projects().filter(function(x){ return x.name === n; })[0];
+  if (!p){ this.value = openName; return; }
+  openName = n; restore(p); listProjects(); msg('Opened ' + n + '.');
+});
+$('pj-del').addEventListener('click', function(){
+  if (!openName || !confirm('Delete the saved project "' + openName + '"?')) return;
+  if (!store(KEY_PROJ, projects().filter(function(p){ return p.name !== openName; }))){ msg('Could not delete it.'); return; }
+  msg('Deleted ' + openName + '. The values on screen are unchanged.'); openName = ''; listProjects(); flushSave();
+});
+$('pj-new').addEventListener('click', function(){
+  if (!confirm('Start a new project with the default inputs? Unsaved changes will be lost.')) return;
+  openName = ''; restore(null); listProjects(); msg('');
+});
+
+/* =================== one-page duty report =================== */
+var PAGE_TITLE = document.title;
+function buildReport(){
+  updateTower();
+  var t = lastTower, w = lastWater, P = shared.P, Q = heatRejection(S.flow, S.rng), feas = shared.feasible;
+  function row(l, a, b){ return '<tr><td>' + l + '</td><td>' + a + '</td><td>' + b + '</td></tr>'; }
+  function tC(l, v){ return row(l, fmt(v) + ' °C', fmt(v * 1.8 + 32) + ' °F'); }
+  function dT(l, v){ return row(l, fmt(v) + ' °C', fmt(v * 1.8) + ' °F'); }
+  function wf(l, v, x){ return row(l, fmt(v, 3) + ' L/s' + (x || ''), fmt(v / 0.0630902, 2) + ' USGPM'); }
+  function tbl(rows){ return '<table><thead><tr><th></th><th>SI</th><th>IP</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>'; }
+  var h = '<div class="rp-meta"><h2>Cooling tower duty sheet</h2>Project: <b>' + (esc($('pj-name').value.trim()) || 'not named') + '</b> · Tower tag: <b>' + (esc($('pj-tag').value.trim()) || 'none') +
+    '</b> · Date: ' + new Date().toLocaleDateString('en-GB', {day:'numeric', month:'long', year:'numeric'}) + '</div>';
+  h += '<h3>Design duty</h3>' + tbl([
+    tC('Entering wet-bulb', S.twb), tC('Entering dry-bulb', dbUsed()),
+    row('Altitude / site pressure', fmtN(S.alt, 0) + ' m / ' + fmt(P / 1000, 1) + ' kPa', fmtN(S.alt * 3.28084, 0, 'en-US') + ' ft / ' + fmt(P / 6894.757, 2) + ' psia'),
+    row('Circulating flow', fmtN(S.flow, 1) + ' L/s (' + fmtN(S.flow * 3.6, 0) + ' m³/h)', fmtN(S.flow / 0.0630902, 0, 'en-US') + ' USGPM'),
+    tC('Hot water', S.twb + S.app + S.rng), tC('Cold water', S.twb + S.app), dT('Range', S.rng), dT('Approach', S.app),
+    row('Heat rejection', fmtN(Q, 0) + ' kW', fmt(Q * 0.00341214, 2) + ' MBtu/h (10⁶) / ' + fmtN(Q / 3.51685, 0) + ' TR rejected'),
+    row('Water/air ratio L/G', fmt(S.lg, 3), 'same'), row('Required KaV/L', feas ? fmt(shared.KaVL, 3) : 'infeasible', feas ? 'same' : '—')]);
+  h += '<h3>Water at design duty</h3>' + tbl([
+    wf('Evaporation', w.evap, isFinite(w.frac) ? ' (' + fmt(w.frac * 100) + '%)' : ''), wf('Drift at ' + (+S.drift.toFixed(4)) + '%', w.drift), wf('Blowdown at ' + (+S.cyc.toFixed(2)) + ' cycles', w.blow), wf('Make-up', w.makeup),
+    row('Make-up over 24 h', fmt(w.daily, 1) + ' m³', isFinite(w.daily) ? fmtN(w.daily * 264.172, 0, 'en-US') + ' US gal' : '—')]);
+  var best = t && t.best;
+  h += '<div class="rp-tower"><h3>Suggested tower (indicative)</h3>';
+  if (best){
+    var b = best.b;
+    h += tbl([row('Model', b[0], 'Bell Cooling Towers, CTI series'), tC('Predicted cold water', best.cwt), dT('Margin on cold water', best.margin),
+      row('Fans / total shaft power', b[6] + ' × ' + b[5] + ' mm / ' + fmt(b[8] * b[6] * 0.7457, 1) + ' kW', fmt(b[8] * b[6], 1) + ' BHP'),
+      row('Size L × B × H', b[2] + ' × ' + b[3] + ' × ' + b[4] + ' mm', [b[2], b[3], b[4]].map(function(x){ return fmt(x / 304.8, 1); }).join(' × ') + ' ft'),
+      row('Operating weight', fmtN(b[11], 0) + ' kg', fmtN(b[11] * 2.20462, 0, 'en-US') + ' lb')]);
+  } else h += '<p>No single catalogue model is offered for this duty.</p>';
+  h += '</div>';
+  var n = [];
+  if (!feas) n.push('The duty is infeasible: the air line crosses saturation. Widen the approach or cut the range.');
+  if (S.tdb < S.twb - 1e-9) n.push('The dry-bulb entered was below the wet-bulb, so entering air is taken as saturated.');
+  var cti = ctiNotes(P);
+  if (cti.length) n.push('Outside CTI certification limits: ' + cti.join('; ') + '.');
+  n.push('Merkel method, counterflow, fans at full speed. Leaving air taken as saturated for evaporation.');
+  var tn = best ? '<li class="rp-tower">Tower suggestion uses an assumed fill exponent m = ' + fmt(S.m) + '.' + (t.varies ? ' The model changes with m: ' + t.picks.map(function(x){ return x.m + ' → ' + (x.p || 'none'); }).join(', ') + '.' : '') + '</li>' : '';
+  h += '<h3>Notes</h3><ul>' + n.map(function(x){ return '<li>' + x + '</li>'; }).join('') + tn + '</ul>';
+  h += '<div class="rp-foot">Estimate for study and preliminary sizing, not a certified selection. Confirm with the manufacturer\'s certified selection.<br><b>Prepared by S. Ganapathy Srenevasan</b></div>';
+  $('rp-page').innerHTML = h;
+}
+$('pj-report').addEventListener('click', function(){
+  if (Object.keys(bad).length){ msg('Correct the highlighted input before making the report.'); return; }
+  buildReport(); document.body.classList.add('report-mode'); window.scrollTo(0, 0);
+  document.title = 'Cooling tower duty - ' + ($('pj-name').value.trim() || 'unnamed');
+});
+$('rp-close').addEventListener('click', function(){ document.body.classList.remove('report-mode'); document.title = PAGE_TITLE; requestAnimationFrame(redrawAll); });
+$('rp-print').addEventListener('click', function(){ window.print(); });
+$('rp-tw').addEventListener('change', function(){ $('report').classList.toggle('no-tower', !this.checked); });
+
+// screen-reader names for every unit selector
+Array.prototype.forEach.call(document.querySelectorAll('select:not([aria-label])'), function(s){
+  if (s.closest('label')) return;
+  var f = s.closest('.f'), st = s.closest('.stat'), cb = s.closest('.chart-box');
+  var n = f ? f.querySelector('label').textContent : st ? st.querySelector('.stat-label').textContent.replace(/i$/, '') :
+    s.getAttribute('data-tw') ? 'tower ' + s.previousElementSibling.textContent.toLowerCase() : cb ? cb.querySelector('.chart-title').firstChild.textContent :
+    s.previousElementSibling ? s.previousElementSibling.textContent.toLowerCase() : 'value';
+  s.setAttribute('aria-label', 'Unit for ' + n.trim());
+});
+
 // Service worker — enables offline use and the Android install prompt when served over http(s).
 if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0){
   window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); });
 }
 
-update();
+var last = load(KEY_LAST);
+if (last && last.S){ openName = typeof last.open === 'string' ? last.open : ''; restore(last); } else update();
+listProjects(); ready = true;
 })();
 </script>
 </body>
