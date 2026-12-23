@@ -157,6 +157,10 @@
     .rp-page ul { margin: 4px 0 0; padding-left: 16px; }
     .rp-foot { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 11px; color: var(--dim); }
     .no-tower .rp-tower { display: none; }
+    table.ch-in { width: auto; }
+    table.ch-in th, table.ch-in td { padding: 3px; border: 0; text-align: left; }
+    table.ch-in input { width: 74px; padding: 8px 6px; border: 1px solid var(--line); border-radius: 2px; font: 14px var(--mono); background: #fff; color: var(--ink); }
+    table.ch-in .hd input { background: var(--soft); }
 
     details { background: var(--panel); border: 1px solid var(--line); margin-bottom: 20px; }
     summary { cursor: pointer; padding: 12px 16px; font: 600 13px var(--sans); color: var(--water); }
@@ -195,7 +199,7 @@
       .no-print, nav, .ib, .explain { display: none !important; }
       body { background: #fff; }
       .tabs { display: block !important; }
-      #approach, #tower, #water, #fan, #glossary { page-break-before: always; break-before: page; }
+      #approach, #tower, #water, #fan, #plant, #glossary { page-break-before: always; break-before: page; }
       .panel, .chart-box, details, .stat-row { break-inside: avoid; page-break-inside: avoid; }
       .panel.gloss { break-inside: auto; page-break-inside: auto; }
       .gloss dd { break-inside: avoid; } .gloss dt { break-after: avoid; }
@@ -241,7 +245,7 @@
         <div style="border-color:var(--water)"><b>1. Size Tower</b><span>Set WBT, approach, range, L/G and flow. Read required KaV/L and heat rejection.</span></div>
         <div style="border-color:var(--clay)"><b>2. Check Off-Design</b><span>See approach and CWT at other WBT, heat load and water flow.</span></div>
         <div style="border-color:var(--gold)"><b>3. Water Budget</b><span>Confirm make-up, evaporation, blowdown and drift.</span></div>
-        <div style="border-color:var(--sky)"><b>4. Fan Economics</b><span>See power savings from VFD speed trim.</span></div>
+        <div style="border-color:var(--sky)"><b>4. Fan and Chiller Power</b><span>See what a slower fan does to cold water, then find the lowest chiller plus fan kW.</span></div>
       </div>
     </div>
 
@@ -422,22 +426,89 @@
 
     <!-- ============ TAB 4: FAN LAWS ============ -->
     <div id="fan" class="tabs">
-      <p class="intro">Fan affinity laws. Airflow ∝ N; power ∝ N³.</p>
+      <p class="intro">Slowing the fan cuts power with the cube of speed, but less air means warmer water. Airflow ∝ N; power ∝ N³. The tower is the one fixed by the <b>Merkel</b> tab design point at full fan speed.</p>
       <div class="panel zone">
-        <div class="fields" id="fanFields" style="max-width:320px"></div>
+        <div class="fields" id="fanFields" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))"></div>
+        <div class="tools no-print" style="margin-top:12px"><button type="button" class="btn2" id="fanFromTower">Use suggested tower's fan power</button></div>
+        <div class="note" id="fanTwNote"></div>
         <div class="err" id="fanErr"></div>
         <div class="stat-row" style="margin-top:16px">
+          <div class="stat water"><div class="stat-label">Cold water<!--ib:cwt--></div><div class="stat-line" id="f-cwt"></div></div>
+          <div class="stat clay"><div class="stat-label">Warmer than full speed<!--ib:penalty--></div><div class="stat-line" id="f-pen"></div></div>
           <div class="stat water"><div class="stat-label">Airflow<!--ib:airflow--></div><div class="stat-line"><span class="stat-value" id="air-out">—</span><span class="stat-unit">% design</span></div></div>
           <div class="stat clay"><div class="stat-label">Fan power<!--ib:fanpower--></div><div class="stat-line"><span class="stat-value" id="pwr-out">—</span><span class="stat-unit">% design</span></div></div>
+          <div class="stat gold wide"><div class="stat-label">Fan electrical input<!--ib:fanel--></div><div class="stat-line" id="f-kw"></div></div>
         </div>
         <div class="subline" id="fan-sub"></div>
+        <div class="note" id="fan-note"></div>
         <div class="explain" hidden></div>
+      </div>
+      <div class="chart-box zone">
+        <div class="chart-head"><div class="chart-title">Cold water vs fan speed<!--ib:penalty--></div></div>
+        <div class="chart-sub" id="fc-sub"></div>
+        <div class="explain" hidden style="margin:0 0 12px"></div>
+        <div class="legend" id="fc-legend"></div>
+        <div class="chart" id="fancwt-chart"></div>
       </div>
       <div class="chart-box zone">
         <div class="chart-head"><div class="chart-title">Airflow and power vs fan speed<!--ib:affinity--></div></div>
         <div class="explain" hidden style="margin:0 0 12px"></div>
         <div class="legend" id="fan-legend"></div>
         <div class="chart" id="fan-chart"></div>
+      </div>
+    </div>
+
+    <!-- ============ TAB: CHILLER + FAN ============ -->
+    <div id="plant" class="tabs">
+      <p class="intro">Colder condenser water saves chiller power and costs fan power. This tab finds the fan speed with the lowest total, using the <b>chiller data of this project</b>. Nothing is assumed: with no table there is no result.</p>
+      <div class="panel zone">
+        <div class="ptitle">Chiller data for this project<!--ib:chtable--></div>
+        <div class="fields" id="plantFields" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))"></div>
+        <div class="chart-sub" style="margin:16px 0 8px">Chiller input kW at each load and entering condenser water temperature, from the selection run at the design condenser flow. At least 3 temperatures per load, including one warmer than your design cold water: the best point is often warmer. You can paste a block from Excel into any cell.</div>
+        <div class="tools" id="chUnit" style="margin-bottom:8px"></div>
+        <div class="tbl-wrap"><table class="ch-in" id="chTable"></table></div>
+        <div class="tools no-print" style="margin-top:10px">
+          <button type="button" class="btn2" id="chRow">Add load</button>
+          <button type="button" class="btn2" id="chCol">Add temperature</button>
+          <button type="button" class="btn2" id="chClear">Clear table</button>
+        </div>
+        <div class="err" id="plantErr"></div>
+        <div class="note" id="chNote"></div>
+        <div class="explain" hidden></div>
+      </div>
+      <div class="panel zone">
+        <div class="ptitle">Operating condition</div>
+        <div class="fields" id="plantOpFields" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))"></div>
+        <div class="err" id="plantOpErr"></div>
+        <div class="explain" hidden></div>
+      </div>
+      <div class="panel zone">
+        <div class="ptitle">Lowest chiller plus fan power<!--ib:combined--></div>
+        <div class="note" id="pl-msg" style="margin-top:0"></div>
+        <div id="pl-res">
+          <div class="stat-row">
+            <div class="stat water"><div class="stat-label">Condenser water<!--ib:cwt--></div><div class="stat-line" id="p-cwt"></div></div>
+            <div class="stat gold"><div class="stat-label">Fan speed<!--ib:speed--></div><div class="stat-line"><span class="stat-value" id="p-spd">—</span><span class="stat-unit">%</span></div></div>
+            <div class="stat clay"><div class="stat-label">Chiller input</div><div class="stat-line"><span class="stat-value" id="p-ch">—</span><span class="stat-unit">kW</span></div></div>
+            <div class="stat sky"><div class="stat-label">Fan input<!--ib:fanel--></div><div class="stat-line"><span class="stat-value" id="p-fan">—</span><span class="stat-unit">kW</span></div></div>
+            <div class="stat wide"><div class="stat-label">Chiller plus fan</div><div class="stat-line"><span class="stat-value" id="p-tot">—</span><span class="stat-unit">kW</span></div><div class="stat-sub" id="p-tr"></div></div>
+          </div>
+          <div class="subline" id="p-sub"></div>
+        </div>
+        <div class="explain" hidden></div>
+      </div>
+      <div id="pl-more">
+        <div class="chart-box zone">
+          <div class="chart-head"><div class="chart-title">Power vs fan speed</div></div>
+          <div class="legend" id="pl-legend"></div>
+          <div class="chart" id="plant-chart"></div>
+          <div class="tbl-wrap" style="margin-top:12px"><table><thead id="pl-head"></thead><tbody id="pl-body"></tbody></table></div>
+        </div>
+        <div class="chart-box zone">
+          <div class="chart-head"><div class="chart-title">Best point at lower wet-bulbs</div></div>
+          <div class="chart-sub">Same chiller load. A starting point for a condenser water reset schedule.</div>
+          <div class="tbl-wrap"><table><thead id="pw-head"></thead><tbody id="pw-body"></tbody></table></div>
+        </div>
       </div>
     </div>
 
@@ -455,6 +526,8 @@
           <li>Heat-load mode: flow (L/s) = Q ÷ (4.18 × range). Air-flow mode: L/G = water mass flow ÷ dry-air mass flow, with water at 995.7 kg/m³. Air volume converts to dry-air mass with v = 0.287042 (T + 273.15)(1 + 1.607858 W) ÷ P (ASHRAE): saturated leaving air at the fan outlet, or entering air at its dry-bulb and wet-bulb at the inlet.</li>
           <li>Tower selection: each Bell BCTI model's KaV/L at its catalogue rating (100/90/83 °F, sea level, catalogue water flow and fan air quantity taken as actual air at the fan outlet) sets C, with m from the Merkel tab (0.6 by default, ASHRAE Ch. 40). The predicted CWT is where that fill characteristic meets the demand at your duty, with the fans at catalogue speed. Only models running at 50 to 120% of their rated flow are offered; that window is this dashboard's own limit on extrapolation, not a Bell figure.</li>
           <li>Off-design: fan at full speed, so air flow is fixed and L/G scales with water flow. Range = design range × load fraction ÷ flow fraction.</li>
+          <li>Fan speed: air mass flow scales with speed, so L/G = design L/G × flow fraction ÷ speed fraction, and the same C and m give the new cold water temperature. Changes in air density and in fill performance with air velocity are ignored. Fan electrical input = design shaft power × speed³ ÷ motor and drive efficiency.</li>
+          <li>Chiller plus fan: heat to the tower = cooling + chiller input, solved together with the cold water temperature at each 1% of fan speed. Chiller kW is read from the project's own table: a shape-preserving cubic between temperatures and a straight line between loads, never outside the table. Pumps are left out because their flow does not change.</li>
           <li>Heat rejection Q = flow (L/s) × 4.18 kJ/L·K × range, the same expression the water balance uses. Merkel enthalpy terms use Cp = 4.186 kJ/kg·K.</li>
           <li>Evaporation = dry air flow × (W<sub>out</sub> − W<sub>in</sub>). W<sub>in</sub> comes from the entering dry-bulb and wet-bulb. Leaving air is taken as saturated, at the temperature that closes the energy balance: G(h<sub>out</sub> − h<sub>in</sub>) = L·Cp·R + E·Cp·CWT. The reference sheet's fixed 80% method is shown beside it for comparison only.</li>
           <li>Drift = drift % × circulating flow. Blowdown = evaporation ÷ (cycles − 1) − drift, because drift also carries dissolved solids out of the system. It is never less than zero.</li>
@@ -464,7 +537,7 @@
     </div>
 
     <footer>Estimates for study and preliminary sizing. <b>Not certified selections.</b> Merkel/Chebyshev per Ch. 40 Eq. (11); psychrometrics via Hyland–Wexler at site pressure. Validate against manufacturer curves (CTI-certified) before specifying.
-      <div>Version 13 · 23 December 2026</div>
+      <div>Version 14 · 23 December 2026</div>
       <div class="prepared">Prepared by <a href="https://www.linkedin.com/in/ganapathysre" target="_blank" rel="noopener">S. Ganapathy Srenevasan</a></div>
     </footer>
   </div>
@@ -511,10 +584,10 @@ function merkel(twb, app, rng, LG, P){
 }
 function demandKaVL(twb, app, rng, LG, P){ var r = merkel(twb, app, rng, LG, P); return r.feasible ? r.KaVL : Infinity; }
 
-function solveApproach(rng, twb, LG, C, m, P){
+function solveApproach(rng, twb, LG, C, m, P, n){
   var target = C * Math.pow(LG, -m), lo = 0.001, hi = 40;
   if (!(demandKaVL(twb, hi, rng, LG, P) < target)) return NaN;
-  for (var i = 0; i < 70; i++){
+  for (var i = 0; i < (n || 70); i++){
     var mid = (lo + hi) / 2;
     if (demandKaVL(twb, mid, rng, LG, P) > target) lo = mid; else hi = mid;
   }
@@ -539,13 +612,14 @@ var U = {
   airm:  {kgs:{l:'kg/s', k:1}, kgh:{l:'kg/h', k:3600}, lbh:{l:'lb/h', k:7936.64, loc:'en-US'}},
   airv:  {m3s:{l:'m³/s', k:1}, m3h:{l:'m³/h', k:3600}, CFM:{l:'CFM', k:2118.88, loc:'en-US'}},
   mass:  {kg:{l:'kg', k:1}, lb:{l:'lb', k:2.20462, loc:'en-US'}},
-  power: {hp:{l:'hp', k:1}, kW:{l:'kW', k:0.745700}}
+  power: {hp:{l:'hp', k:1}, kW:{l:'kW', k:0.745700}},
+  cool:  {TR:{l:'TR (cooling)', k:1 / 3.51685}, kW:{l:'kW (cooling)', k:1}}
 };
 function toU(dim, u, v){ var x = U[dim][u]; return x.to ? x.to(v) : v * x.k; }
 function frU(dim, u, v){ var x = U[dim][u]; return x.fr ? x.fr(v) : v / x.k; }
 var PRESET = {
-  SI: {temp:'C', dtemp:'C', flow:'Ls', wflow:'Ls', daily:'m3d', alt:'m', heat:'kW', pres:'kPa', enth:'kJ', airm:'kgs', airv:'m3s', airin:'v:m3s', mass:'kg', power:'kW'},
-  IP: {temp:'F', dtemp:'F', flow:'GPM', wflow:'GPM', daily:'gald', alt:'ft', heat:'btuh', pres:'psia', enth:'Btu', airm:'lbh', airv:'CFM', airin:'v:CFM', mass:'lb', power:'hp'}
+  SI: {temp:'C', dtemp:'C', flow:'Ls', wflow:'Ls', daily:'m3d', alt:'m', heat:'kW', pres:'kPa', enth:'kJ', airm:'kgs', airv:'m3s', airin:'v:m3s', mass:'kg', power:'kW', cool:'kW'},
+  IP: {temp:'F', dtemp:'F', flow:'GPM', wflow:'GPM', daily:'gald', alt:'ft', heat:'btuh', pres:'psia', enth:'Btu', airm:'lbh', airv:'CFM', airin:'v:CFM', mass:'lb', power:'hp', cool:'TR'}
 };
 
 function $(id){ return document.getElementById(id); }
@@ -597,8 +671,18 @@ var G = {
   speed:{t:'Fan speed', d:'Fan rotational speed as a percentage of design, typically set by a variable frequency drive (VFD).'},
   airflow:{t:'Airflow', d:'By the first fan law, airflow is proportional to speed: Q₂/Q₁ = N₂/N₁. Lower airflow raises L/G and widens the approach, so speed trim trades fan energy against cold water temperature.'},
   fanpower:{t:'Fan power', d:'By the third fan law, shaft power is proportional to speed cubed: P₂/P₁ = (N₂/N₁)³. At 80% speed the fan needs about 51% of design power. Motor and VFD losses at low speed make real savings slightly smaller.'},
+  penalty:{t:'Cold water against fan speed', d:'How much warmer the tower water gets than at full fan speed, for the same WBT, heat load and water flow. Warmer condenser water raises chiller power, so a fan saving is only real if the chiller does not give it back. The Chiller + fan tab compares the two.'},
+  fanP:{t:'Design fan shaft power', d:'Total shaft power (BHP) of all fans at full speed and the design air flow. Leave it blank to see percentages only. It must belong to the same air flow as the L/G on the Merkel tab.'},
+  effM:{t:'Motor and drive efficiency', d:'Combined efficiency of motor, belt or gear, and VFD, used to turn shaft power into electrical input. The starting value of 90% is a placeholder; use the supplier\'s figure. It usually falls at low speed, which is not modelled.'},
+  fanel:{t:'Fan electrical input', d:'Power drawn from the supply: design shaft power × speed³ ÷ motor and drive efficiency.'},
+  spdMin:{t:'Minimum fan speed', d:'Lowest speed the fan may run at, set by the motor cooling, gearbox lubrication and VFD. The starting value of 30% is a placeholder; ask the tower supplier.'},
+  cap:{t:'Chiller cooling capacity at 100%', d:'Cooling capacity that the 100% row of the chiller table refers to, for all chillers served by this tower. This is cooling, not rejected heat.'},
+  chLoad:{t:'Chiller load', d:'Cooling load as a percentage of the capacity above. It must lie within the loads entered in the table.'},
+  cwtMin:{t:'Minimum condenser water temperature', d:'Lowest entering condenser water the chiller manufacturer allows. The dashboard never recommends water colder than this. Left blank, the coldest temperature in the table is the limit.'},
+  chtable:{t:'Chiller table', d:'Electrical input in kW from this project\'s chiller selection, at each load and entering condenser water temperature. Run the selection at the design condenser flow. If several chillers share the tower, enter their total. The table is saved with the project and is never filled with typical values.'},
+  combined:{t:'Lowest chiller plus fan power', d:'The fan speed at which chiller input plus tower fan input is smallest. The minimum is usually flat, so the range within 1% is shown too; anywhere in it is a sound setpoint.'},
   affinity:{t:'Fan affinity laws', d:'Relations for a given fan in a fixed system: airflow ∝ N, static pressure ∝ N², power ∝ N³. They hold while the system resistance curve and air density do not change.'},
-  fanfull:{t:'Fan at full speed', d:'The off-design estimator and performance curves assume air flow at its design value, so any change in water flow changes L/G directly. Fan cycling, two-speed motors and VFD operation lower the air flow and are not included in those results.'},
+  fanfull:{t:'Fan at full speed', d:'The off-design estimator and performance curves assume air flow at its design value, so any change in water flow changes L/G directly. For reduced fan speed use the Fan laws tab.'},
   merkel:{t:'Merkel method', d:'Model of evaporative cooling that combines sensible heat transfer and evaporation into one driving force, the enthalpy difference between saturated air at the water temperature and the bulk air. It assumes a Lewis factor of 1 and ignores the water lost to evaporation in the energy balance. It underlies the cooling tower calculations in the ASHRAE Handbook and in CTI test evaluation.'},
   drive:{t:'Enthalpy driving force (h<sub>w</sub> − h<sub>a</sub>)', d:'At any level in the fill, the enthalpy of saturated air at the local water temperature (h<sub>w</sub>) minus the enthalpy of the air passing that level (h<sub>a</sub>). Heat moves from water to air in proportion to it. Air enthalpy rises by (L/G)·Cp for every degree the water cools.'},
   hsat:{t:'Saturated air enthalpy', d:'Total heat content of air fully saturated with water vapour at a given temperature, in kJ per kg of dry air: sensible heat of the air plus sensible and latent heat of the vapour. Entering-air enthalpy is taken as the saturated enthalpy at the entering WBT, a standard approximation because lines of constant WBT and constant enthalpy nearly coincide.'},
@@ -626,7 +710,8 @@ var G_GROUPS = [
   {t:'Off-design', k:['offdesign','wbtNow','load','flowPct','cti','fanfull']},
   {t:'Tower selection', k:['towersel','margin','ctilim','ratingpt','bellsfx']},
   {t:'Water balance', k:['makeup','evap','blowdown','drift','cycles','daily']},
-  {t:'Fan laws', k:['speed','airflow','fanpower','affinity']},
+  {t:'Fan laws', k:['speed','airflow','fanpower','affinity','penalty','fanP','effM','fanel']},
+  {t:'Chiller + fan', k:['combined','chtable','cap','chLoad','cwtMin','spdMin']},
   {t:'Method', k:['merkel','drive','hsat','hw','counter','nosol','dtemp']}
 ];
 function ib(k){ return '<button type="button" class="ib no-print" data-g="' + k + '" aria-label="Explain ' + G[k].t.replace(/<[^>]+>/g, '') + '">i</button>'; }
@@ -637,7 +722,8 @@ document.querySelector('.container').innerHTML = document.querySelector('.contai
 var S = { twb:24, tdb:32, app:4.5, rng:6, lg:1.2, flow:150, m:0.6, alt:0,
           wbtNow:26, load:100, flowPct:100,
           cyc:4, drift:0.005, spd:100, fam:'flow', yMode:'app',
-          flowMode:'flow', Qin:3762, lgMode:'direct', basis:'out', airVal:110, airUnit:'v:m3s', twMargin:0.2 };
+          flowMode:'flow', Qin:3762, lgMode:'direct', basis:'out', airVal:110, airUnit:'v:m3s', twMargin:0.2,
+          fanP:null, effM:90, spdMin:30, cap:null, chLoad:100, cwtMin:null };
 var RHOW = 995.7;   // kg/m³, water mass flow for L/G
 
 /* =================== input fields =================== */
@@ -657,6 +743,12 @@ var DEF = {
   drift:  {label:'Drift loss',            unit:'% circ',     min:0.001,max:0.5,   g:'drift'},
   spd:    {label:'Fan speed',             unit:'%',          min:20,   max:110,   g:'speed'},
   Qin:    {label:'Heat to reject',        dim:'heat',  u:'kW', min:10,   max:500000, g:'heatIn'},
+  fanP:   {label:'Design fan shaft power', dim:'power', u:'kW', min:0.1, max:10000, g:'fanP', opt:true},
+  effM:   {label:'Motor and drive efficiency', unit:'%',     min:50,   max:100,   g:'effM'},
+  spdMin: {label:'Minimum fan speed',     unit:'%',          min:10,   max:100,   g:'spdMin'},
+  cap:    {label:'Cooling capacity at 100%', dim:'cool', u:'TR', min:10, max:200000, g:'cap', opt:true},
+  chLoad: {label:'Chiller load',          unit:'%',          min:10,   max:110,   g:'chLoad'},
+  cwtMin: {label:'Minimum condenser water', dim:'temp', u:'C', min:5,   max:35,    g:'cwtMin', opt:true},
   twMargin:{label:'Minimum margin on CWT', dim:'dtemp', u:'C', min:0,    max:3,      g:'margin'}
 };
 var fieldEls = {};   // key -> [{inp, sel}]
@@ -664,6 +756,7 @@ var bad = {};
 
 function dispVal(k, u){
   var d = DEF[k], v = S[k];
+  if (v === null) return '';
   if (!d.dim) return String(+v.toFixed(4));
   var x = toU(d.dim, u, v);
   return String(+x.toFixed(d.dim === 'flow' ? 2 : d.dim === 'alt' ? 0 : 2));
@@ -687,7 +780,7 @@ function addFields(hostId, keys, errId){
     wrap.className = 'f';
     var id = 'in-' + k + '-' + hostId;
     wrap.innerHTML = '<div class="lrow"><label for="' + id + '">' + d.label + '</label>' + ib(d.g) + '</div>' +
-      '<div class="in"><input id="' + id + '" type="number" inputmode="decimal" step="any">' +
+      '<div class="in"><input id="' + id + '" type="number" inputmode="decimal" step="any"' + (d.opt ? ' placeholder="not entered"' : '') + '>' +
       (d.dim ? unitSelect(d.dim, d.u) : '<span class="u">' + (d.unit || '') + '</span>') + '</div>';
     var e = {inp:wrap.querySelector('input'), sel:wrap.querySelector('select'), errId:errId};
     e.inp.value = dispVal(k, e.sel ? e.sel.value : null);
@@ -695,7 +788,9 @@ function addFields(hostId, keys, errId){
     e.inp.addEventListener('input', function(){
       var v = parseFloat(e.inp.value), u = e.sel ? e.sel.value : null;
       var si = d.dim && isFinite(v) ? frU(d.dim, u, v) : v;
-      if (e.inp.value.trim() === '' || !isFinite(si) || si < d.min - 1e-9 || si > d.max + 1e-9){
+      if (d.opt && e.inp.value.trim() === '' && !e.inp.validity.badInput){   // optional field left blank
+        delete bad[k]; e.inp.classList.remove('bad'); S[k] = null; syncField(k, e);
+      } else if (e.inp.value.trim() === '' || !isFinite(si) || si < d.min - 1e-9 || si > d.max + 1e-9){
         bad[k] = d.label + ' must be between ' + boundsText(k, u) + '.';
         e.inp.classList.add('bad');
       } else {
@@ -717,7 +812,7 @@ function addFields(hostId, keys, errId){
   });
 }
 function showErrs(){
-  ['merkelErr','estErr','waterErr','fanErr','twErr'].forEach(function(id){
+  ['merkelErr','estErr','waterErr','fanErr','twErr','plantErr','plantOpErr'].forEach(function(id){
     var msgs = [];
     Object.keys(fieldEls).forEach(function(k){
       if (bad[k] && fieldEls[k].some(function(e){ return e.errId === id; })) msgs.push(bad[k]);
@@ -835,7 +930,7 @@ function drawChart(host, cfg){
   svg.addEventListener('pointerdown', show);
   svg.addEventListener('pointerleave', function(e){ if (e.pointerType === 'mouse') hide(); });
 }
-var CHARTS = ['demand-chart','approach-chart','cti-chart','fan-chart'].map($);
+var CHARTS = ['demand-chart','approach-chart','cti-chart','fan-chart','fancwt-chart','plant-chart'].map($);
 document.addEventListener('pointerdown', function(e){
   CHARTS.forEach(function(c){ if (c._hide && !c.contains(e.target)) c._hide(); });
 });
@@ -865,7 +960,9 @@ addFields('heatFields', ['Qin'], 'merkelErr');
 addFields('merkelFields', ['twb','tdb','app','rng','lg','flow','m','alt'], 'merkelErr');
 addFields('estFields', ['wbtNow','load','flowPct'], 'estErr');
 addFields('waterFields', ['tdb','flow','cyc','drift'], 'waterErr');
-addFields('fanFields', ['spd'], 'fanErr');
+addFields('fanFields', ['spd','wbtNow','load','flowPct','fanP','effM'], 'fanErr');
+addFields('plantFields', ['cap','fanP','effM','spdMin','cwtMin'], 'plantErr');
+addFields('plantOpFields', ['chLoad','wbtNow'], 'plantOpErr');
 addFields('twFields', ['twMargin'], 'twErr');
 $('twUnits').innerHTML = [['temp','C','Temperature'],['flow','GPM','Flow'],['airv','CFM','Air'],['power','hp','Power'],['mass','kg','Weight']].map(function(d){
   return '<span style="font:12px var(--sans);color:var(--dim)">' + d[2] + '</span>' + unitSelect(d[0], d[1]).replace('<select ', '<select data-tw="' + d[0] + '" ');
@@ -884,6 +981,11 @@ addOut('e-app', 'dtemp', 'C', 2);
 addOut('e-cwt', 'temp', 'C', 2);
 addOut('e-hwt', 'temp', 'C', 2);
 addOut('e-rng', 'dtemp', 'C', 2);
+addOut('f-cwt', 'temp', 'C', 2).after = function(){ updateFan(); };
+addOut('f-pen', 'dtemp', 'C', 2);
+addOut('f-kw', 'power', 'kW', 1);
+addOut('p-cwt', 'temp', 'C', 1).after = function(){ updatePlant(); };
+$('chUnit').innerHTML = '<span style="font:12px var(--sans);color:var(--dim)">Condenser water</span>' + unitSelect('temp', 'C');
 // water balance outputs: original option lists and 3 / 2 decimals
 var WOPT = ['Ls','Lhr','Lday','GPM','m3hr'];
 ['w-evap','w-blow','w-drift'].forEach(function(id){ var o = addOut(id, 'wflow', 'Ls', 3, WOPT); o.raw = true; });
@@ -990,8 +1092,8 @@ document.addEventListener('click', function(e){
 });
 
 // tabs
-var TABS = ['merkel','approach','tower','water','fan','glossary'];
-var TLAB = ['Merkel / KaV·L⁻¹','Approach vs WB','Tower selection','Water balance','Fan laws','Glossary'];
+var TABS = ['merkel','approach','tower','water','fan','plant','glossary'];
+var TLAB = ['Merkel / KaV·L⁻¹','Approach vs WB','Tower selection','Water balance','Fan laws','Chiller + fan','Glossary'];
 TABS.forEach(function(t, i){
   var btn = document.createElement('button');
   btn.type = 'button'; btn.textContent = TLAB[i];
@@ -1002,6 +1104,7 @@ TABS.forEach(function(t, i){
     document.querySelectorAll('nav button').forEach(function(x){ x.classList.remove('active'); });
     btn.classList.add('active');
     if (t === 'tower' && towerDirty) updateTower();
+    if (t === 'plant') updatePlant();
     requestAnimationFrame(redrawAll);
   };
   $('tabs-nav').appendChild(btn);
@@ -1038,7 +1141,7 @@ document.addEventListener('change', function(e){
 });
 
 $('export-pdf-btn').addEventListener('click', function(){ window.print(); });
-window.addEventListener('beforeprint', function(){ if (towerDirty) updateTower(); requestAnimationFrame(redrawAll); });
+window.addEventListener('beforeprint', function(){ if (towerDirty) updateTower(); updatePlant(); requestAnimationFrame(redrawAll); });
 window.addEventListener('afterprint', function(){ requestAnimationFrame(redrawAll); });
 
 /* =================== calculations =================== */
@@ -1573,11 +1676,26 @@ function updateWater(){
   lastWater = {evap:evap, drift:drift, blow:blow, makeup:makeup, daily:daily, frac:frac, rh:rh};
 }
 
+function fanInputKW(speed){ return S.fanP === null ? NaN : S.fanP * 0.7457 * Math.pow(speed, 3) / (S.effM / 100); }   // electrical kW
 function updateFan(){
-  var f = S.spd / 100;
+  var f = S.spd / 100, lf = S.load / 100, ff = S.flowPct / 100, P = shared.P, ok = shared.feasible;
+  var R = S.rng * lf / ff;
+  function cwtAt(x){ return ok ? S.wbtNow + solveApproach(R, S.wbtNow, S.lg * ff / x, shared.C, S.m, P, 34) : NaN; }
+  var T = cwtAt(f), T1 = cwtAt(1), LGx = S.lg * ff / f, tu = outs['f-cwt'].sel.value, tl = U.temp[tu].l;
+  setOut('f-cwt', T); setOut('f-pen', T - T1); setOut('f-kw', S.fanP === null ? NaN : fanInputKW(f) / 0.7457);
   $('air-out').textContent = (100 * f).toFixed(0);
   $('pwr-out').textContent = (100 * Math.pow(f, 3)).toFixed(0);
-  $('fan-sub').textContent = 'Saving versus full speed: ' + (100 * (1 - Math.pow(f, 3))).toFixed(0) + '% of design fan power.';
+  $('fan-sub').textContent = 'Fan power saved against full speed: ' + (100 * (1 - Math.pow(f, 3))).toFixed(0) + '%' +
+    (S.fanP === null ? '. Enter the design fan power to see kW.' : ', ' + fmt(fanInputKW(1) - fanInputKW(f), 1) + ' kW electrical.') + ' L/G ' + fmt(LGx) + '.';
+  $('fan-note').textContent = !ok ? 'The Merkel tab duty is infeasible. Fix it there first.'
+    : !isFinite(T) ? 'No solution: at this fan speed the tower cannot reject the load.'
+    : LGx > 1.5 * S.lg ? 'L/G is more than 1.5 times design here. The fill characteristic is stretched well past its design point, so treat this cold water temperature as indicative.' : '';
+  var cw = [];
+  if (ok) for (var q = 20; q <= 110; q += 2) cw.push({x:q, y:toU('temp', tu, cwtAt(q / 100))});
+  $('fc-sub').textContent = 'WBT ' + fmt(toU('temp', tu, S.wbtNow), 1) + ' ' + tl + ', ' + fmt(S.load, 0) + '% heat load, ' + fmt(S.flowPct, 0) + '% water flow.';
+  legend('fc-legend', [{color:'water', label:'Cold water temperature'}, {dot:true, color:'ink', label:'Current speed'}]);
+  drawChart($('fancwt-chart'), {series:[{name:'CWT', color:'water', pts:cw}], markers:[{x:S.spd, y:toU('temp', tu, T), color:'ink'}], x0:20, x1:110,
+    xLabel:'Fan speed (%)', yLabel:'Cold water (' + tl + ')', xName:'Speed', xUnit:'%', yUnit:tl, xDec:0, yDec:2, aria:'Cold water temperature versus fan speed'});
   var air = [], pwr = [];
   for (var s = 20; s <= 110; s += 1){ var f2 = s / 100; air.push({x:s, y:100 * f2}); pwr.push({x:s, y:100 * f2 * f2 * f2}); }
   legend('fan-legend', [{color:'water', label:'Airflow (% design)'}, {color:'clay', label:'Fan power (% design)'}, {dot:true, color:'ink', label:'Current speed'}]);
@@ -1587,10 +1705,191 @@ function updateFan(){
     aria:'Fan airflow and power versus speed'});
 }
 
+$('fanFromTower').addEventListener('click', function(){
+  updateTower();
+  var b = lastTower && lastTower.best;
+  if (!b){ $('fanTwNote').textContent = 'No tower is suggested for this duty, so there is no fan power to use.'; return; }
+  delete bad.fanP; S.fanP = b.bhpT; syncField('fanP'); showErrs(); update();
+  $('fanTwNote').textContent = b.b[0] + ': ' + fmt(b.bhpT * 0.7457, 1) + ' kW shaft.' + (Math.abs(b.lgD / S.lg - 1) > 0.05
+    ? ' Its L/G at this duty is ' + fmt(b.lgD, 3) + ' but the Merkel tab uses ' + fmt(S.lg, 3) + '. Set L/G to ' + fmt(b.lgD, 3) + ' there, or the fan power and the air flow will not match.' : '');
+});
+
+/* =================== chiller + fan (project's own chiller data) =================== */
+function blankChl(){ return {temps:[null,null,null,null], loads:[null,null,null,null], kw:[0,1,2,3].map(function(){ return [null,null,null,null]; })}; }
+var chl = blankChl(), CH_MAXT = 8, CH_MAXL = 12, plantRes = null, plantTimer = 0;
+function cleanChl(d){           // accept only well-formed saved tables
+  if (!d || !Array.isArray(d.temps) || !Array.isArray(d.loads) || !Array.isArray(d.kw)) return blankChl();
+  function n(v){ return typeof v === 'number' && isFinite(v) ? v : null; }
+  var t = d.temps.slice(0, CH_MAXT).map(n), l = d.loads.slice(0, CH_MAXL).map(n);
+  if (!t.length || !l.length) return blankChl();
+  return {temps:t, loads:l, kw:l.map(function(_, i){ return t.map(function(_, j){ return n((Array.isArray(d.kw[i]) ? d.kw[i] : [])[j]); }); })};
+}
+function chU(){ return $('chUnit').querySelector('select').value; }
+function chShow(r, c){          // row 0 = temperatures, column 0 = loads
+  var v = r === 0 ? chl.temps[c - 1] : c === 0 ? chl.loads[r - 1] : chl.kw[r - 1][c - 1];
+  return v === null ? '' : String(+(r === 0 ? toU('temp', chU(), v) : v).toFixed(2));
+}
+function chSet(r, c, txt){
+  var v = parseFloat(String(txt).replace(/,/g, '')); if (!isFinite(v) || (r > 0 && v <= 0)) v = null;
+  if (r === 0 && c === 0) return;
+  if (r === 0) chl.temps[c - 1] = v === null ? null : frU('temp', chU(), v);
+  else if (c === 0) chl.loads[r - 1] = v; else chl.kw[r - 1][c - 1] = v;
+}
+function addChRow(){ if (chl.loads.length < CH_MAXL){ chl.loads.push(null); chl.kw.push(chl.temps.map(function(){ return null; })); } }
+function addChCol(){ if (chl.temps.length < CH_MAXT){ chl.temps.push(null); chl.kw.forEach(function(k){ k.push(null); }); } }
+function drawChTable(){
+  var tl = U.temp[chU()].l, h = '';
+  for (var r0 = 0; r0 <= chl.loads.length; r0++){
+    h += '<tr' + (r0 ? '' : ' class="hd"') + '>';
+    for (var c = 0; c <= chl.temps.length; c++){
+      if (!r0 && !c){ h += '<th>Load % \\ ' + tl + '</th>'; continue; }
+      h += '<td' + (c ? '' : ' class="hd"') + '><input type="number" inputmode="decimal" step="any" data-r="' + r0 + '" data-c="' + c + '" value="' + chShow(r0, c) + '" aria-label="' +
+        (!r0 ? 'Condenser water temperature ' + c : !c ? 'Load percent, row ' + r0 : 'Chiller kW, load row ' + r0 + ', temperature ' + c) + '"></td>';
+    }
+    h += '</tr>';
+  }
+  $('chTable').innerHTML = h;
+  $('chRow').disabled = chl.loads.length >= CH_MAXL; $('chCol').disabled = chl.temps.length >= CH_MAXT;
+}
+function chChanged(){ clearTimeout(plantTimer); plantTimer = setTimeout(updatePlant, 150); autosave(); }
+$('chTable').addEventListener('input', function(e){ chSet(+e.target.getAttribute('data-r'), +e.target.getAttribute('data-c'), e.target.value); chChanged(); });
+$('chTable').addEventListener('paste', function(e){
+  var t = (e.clipboardData || window.clipboardData).getData('text');
+  if (!/[\t\n]/.test(t.trim())) return;
+  e.preventDefault();
+  var r0 = +e.target.getAttribute('data-r'), c0 = +e.target.getAttribute('data-c');
+  t.replace(/\r/g, '').replace(/\n+$/, '').split('\n').forEach(function(line, i){
+    line.split('\t').forEach(function(x, j){
+      while (r0 + i > chl.loads.length && chl.loads.length < CH_MAXL) addChRow();
+      while (c0 + j > chl.temps.length && chl.temps.length < CH_MAXT) addChCol();
+      if (r0 + i <= chl.loads.length && c0 + j <= chl.temps.length) chSet(r0 + i, c0 + j, x);
+    });
+  });
+  drawChTable(); chChanged();
+});
+$('chUnit').querySelector('select').addEventListener('change', drawChTable);
+$('chRow').addEventListener('click', function(){ addChRow(); drawChTable(); });
+$('chCol').addEventListener('click', function(){ addChCol(); drawChTable(); });
+$('chClear').addEventListener('click', function(){ if (confirm('Clear the chiller table?')){ chl = blankChl(); drawChTable(); chChanged(); } });
+
+function pchip(x, y, v){        // shape-preserving cubic (Fritsch-Carlson / Butland), x ascending
+  var n = x.length, h = [], d = [], m = [], i;
+  for (i = 0; i < n - 1; i++){ h.push(x[i + 1] - x[i]); d.push((y[i + 1] - y[i]) / h[i]); }
+  function end(h0, h1, d0, d1){ var e = ((2 * h0 + h1) * d0 - h0 * d1) / (h0 + h1); return e * d0 <= 0 ? 0 : d0 * d1 <= 0 && Math.abs(e) > 3 * Math.abs(d0) ? 3 * d0 : e; }
+  m[0] = end(h[0], h[1], d[0], d[1]); m[n - 1] = end(h[n - 2], h[n - 3], d[n - 2], d[n - 3]);
+  for (i = 1; i < n - 1; i++){ var a = 2 * h[i] + h[i - 1], b = h[i] + 2 * h[i - 1]; m[i] = d[i - 1] * d[i] <= 0 ? 0 : (a + b) / (a / d[i - 1] + b / d[i]); }
+  for (i = 0; i < n - 2 && v > x[i + 1]; i++);
+  var t = (v - x[i]) / h[i], t2 = t * t, t3 = t2 * t;
+  return y[i] * (2 * t3 - 3 * t2 + 1) + h[i] * m[i] * (t3 - 2 * t2 + t) + y[i + 1] * (3 * t2 - 2 * t3) + h[i] * m[i + 1] * (t3 - t2);
+}
+function chRows(){              // usable rows: a load and at least 3 temperatures with kW
+  return chl.loads.map(function(l, i){
+    var p = chl.temps.map(function(t, j){ return [t, chl.kw[i][j]]; }).filter(function(q){ return q[0] !== null && q[1] !== null; }).sort(function(a, b){ return a[0] - b[0]; });
+    return {l:l, x:p.map(function(q){ return q[0]; }), y:p.map(function(q){ return q[1]; }), any:chl.kw[i].some(function(k){ return k !== null; })};
+  });
+}
+function dup(a){ a = a.filter(function(v){ return v !== null; }).sort(function(p, q){ return p - q; }); return a.some(function(v, i){ return i && Math.abs(v - a[i - 1]) < 0.01; }); }
+function chModel(load){         // kW(T) at one load, with the temperature range the table covers
+  var rows = chRows().filter(function(q){ return q.l !== null && q.x.length >= 3; }).sort(function(a, b){ return a.l - b.l; }), a = null, b = null;
+  rows.forEach(function(q){ if (q.l <= load + 1e-9) a = q; if (b === null && q.l >= load - 1e-9) b = q; });
+  if (!a || !b) return null;
+  var w = b.l - a.l < 1e-9 ? 0 : (load - a.l) / (b.l - a.l), lo = Math.max(a.x[0], b.x[0]), hi = Math.min(a.x[a.x.length - 1], b.x[b.x.length - 1]);
+  if (hi - lo < 0.01) return null;
+  function at(T){ return (1 - w) * pchip(a.x, a.y, T) + w * pchip(b.x, b.y, T); }
+  var slope = (at(hi) - at(hi - 0.005)) / 0.005;      // carried at most 0.1 °C past the last column
+  return {lo:lo, hi:hi, kw:function(T){ return T > hi ? at(hi) + slope * Math.min(T - hi, 0.1) : at(Math.max(lo, T)); }};
+}
+function plantAt(md, speed, wbt, load, kw0){   // tower and chiller solved together
+  var cool = S.cap * load / 100, kw = kw0, T = NaN;
+  for (var i = 0; i < 15; i++){
+    T = wbt + solveApproach((cool + kw) / (4.18 * S.flow), wbt, S.lg / speed, shared.C, S.m, shared.P, 30);
+    if (!isFinite(T)) return {s:speed * 100, T:NaN, kw:NaN, fan:NaN, tot:NaN, side:1};
+    var k = md.kw(T), done = Math.abs(k - kw) < 0.02; kw = k;
+    if (done) break;
+  }
+  var fan = fanInputKW(speed), side = T < md.floor - 1e-6 ? -1 : T > md.hi + 0.1 ? 1 : 0;   // 0.1 °C tolerance so a design point on the last column still counts
+  return {s:speed * 100, T:T, kw:side ? NaN : kw, fan:fan, tot:side ? NaN : kw + fan, side:side};
+}
+function plantSweep(md, wbt, load, step){
+  var out = [], kw = md.kw((md.lo + md.hi) / 2), best = null;
+  for (var q = 100; q >= S.spdMin - 1e-9; q -= step){
+    var x = plantAt(md, q / 100, wbt, load, kw); if (isFinite(x.kw)) kw = x.kw;
+    out.push(x); if (isFinite(x.tot) && (!best || x.tot < best.tot)) best = x;
+  }
+  return {pts:out, best:best, cold:out.every(function(x){ return x.side < 0; }), hot:out[0].side > 0};
+}
+function updatePlant(){
+  clearTimeout(plantTimer); plantRes = null;
+  var tu = outs['p-cwt'].sel.value, tl = U.temp[tu].l, rows = chRows(), warn = [], need = [];
+  function T(v){ return fmt(toU('temp', tu, v), 1) + ' ' + tl; }
+  if (dup(chl.temps)) warn.push('Two columns have the same temperature.');
+  if (dup(chl.loads)) warn.push('Two rows have the same load.');
+  var clash = warn.length > 0;
+  rows.forEach(function(q, i){
+    if (!q.any) return;
+    var nm = q.l === null ? 'Row ' + (i + 1) : q.l + '% row';
+    if (q.l === null) warn.push(nm + ' has no load.');
+    if (q.x.length < 3) warn.push(nm + ' needs at least 3 temperatures with kW, so it is not used.');
+    if (q.y.some(function(v, k){ return k && v < q.y[k - 1]; })) warn.push(nm + ': kW falls as the condenser water warms. Check the entries.');
+    if (S.cap !== null && q.l !== null && q.y.some(function(v){ var cop = S.cap * q.l / 100 / v; return cop < 2 || cop > 20; })) warn.push(nm + ': the kW gives a COP outside 2 to 20. Check the capacity, its unit and the kW.');
+  });
+  var md = clash ? null : chModel(S.chLoad);
+  if (S.cap !== null && !clash && shared.feasible){
+    var m1 = chModel(100), Td = S.twb + S.app;
+    if (m1 && Td >= m1.lo - 0.5 && Td <= m1.hi + 0.5){
+      var q1 = S.cap + m1.kw(Td), Q = heatRejection(S.flow, S.rng);
+      if (Math.abs(q1 / Q - 1) > 0.05) warn.push('Chiller cooling plus input at 100% is ' + fmtN(q1, 0) + ' kW, but the Merkel tab tower is sized for ' + fmtN(Q, 0) + ' kW. Check that both describe the same plant.');
+    }
+  }
+  $('chNote').textContent = warn.join(' ');
+  if (S.cap === null) need.push('the cooling capacity');
+  if (S.fanP === null) need.push('the design fan shaft power');
+  if (!rows.some(function(q){ return q.l !== null && q.x.length >= 3; })) need.push('the chiller table (at least one load with 3 temperatures)');
+  var msgT = '', sw = null;
+  if (!shared.feasible) msgT = 'The Merkel tab duty is infeasible. Fix it there first.';
+  else if (need.length) msgT = 'To get a result, enter ' + need.join(', ') + '.';
+  else if (clash) msgT = 'Fix the repeated load or temperature in the table.';
+  else if (!md) msgT = 'The table does not cover ' + fmt(S.chLoad, 0) + '% load. The dashboard does not extrapolate chiller data.';
+  else {
+    md.floor = Math.max(md.lo, S.cwtMin === null ? -99 : S.cwtMin);
+    sw = plantSweep(md, S.wbtNow, S.chLoad, 1);
+    if (!sw.best) msgT = sw.cold ? 'Even at minimum fan speed the water is colder than ' + T(md.floor) + ', the lowest allowed. The tower needs a bypass or fan cycling at this condition.'
+      : sw.hot ? 'Even at full fan speed the water is warmer than ' + T(md.hi) + ', the warmest temperature in the table. Add a warmer column.'
+      : 'No fan speed gives condenser water between ' + T(md.floor) + ' and ' + T(md.hi) + '.';
+  }
+  $('pl-msg').textContent = msgT;
+  var on = !!(sw && sw.best); $('pl-res').hidden = !on; $('pl-more').hidden = !on;
+  if (!on){ $('plant-chart')._cfg = null; $('plant-chart').innerHTML = ''; return; }
+  var b = sw.best, full = sw.pts[0], tr = S.cap * S.chLoad / 100 / 3.51685;
+  var near = sw.pts.filter(function(x){ return x.tot <= b.tot * 1.01; }), n0 = near[near.length - 1].s, n1 = near[0].s;
+  setOut('p-cwt', b.T); $('p-spd').textContent = fmt(b.s, 0); $('p-ch').textContent = fmt(b.kw, 1); $('p-fan').textContent = fmt(b.fan, 1); $('p-tot').textContent = fmt(b.tot, 1);
+  $('p-tr').textContent = fmt(b.tot / tr, 3) + ' kW/TR at ' + fmtN(tr, 0) + ' TR cooling';
+  $('p-sub').textContent = (isFinite(full.tot) ? (b.s > 99.5 ? 'Full fan speed is the best point here.' : 'Saves ' + fmt(full.tot - b.tot, 1) + ' kW against full fan speed (' + fmt(full.tot, 1) + ' kW with ' + T(full.T) + ' water).')
+      : 'Full fan speed would give ' + T(full.T) + ' water, colder than the ' + T(md.floor) + ' limit.') + ' Within 1% of the minimum from ' + fmt(n0, 0) + '% to ' + fmt(n1, 0) + '% speed.' +
+    (b.T > md.hi - 0.2 ? ' The best point is at the warmest temperature in the table, so a warmer one may be better still. Add a warmer column.' : '') +
+    (b.s <= S.spdMin + 0.5 ? ' The best point is at the minimum fan speed.' : '') +
+    (S.lg / (b.s / 100) > 1.5 * S.lg ? ' L/G there is more than 1.5 times design, so the predicted water temperature is indicative.' : '');
+  legend('pl-legend', [{color:'water', label:'Chiller plus fan'}, {color:'clay', dash:true, label:'Chiller only'}, {dot:true, color:'ink', label:'Lowest total'}]);
+  var asc = sw.pts.slice().reverse();
+  drawChart($('plant-chart'), {series:[{name:'Total', color:'water', pts:asc.map(function(x){ return {x:x.s, y:x.tot}; })}, {name:'Chiller', color:'clay', dash:true, pts:asc.map(function(x){ return {x:x.s, y:x.kw}; })}],
+    markers:[{x:b.s, y:b.tot, color:'ink'}], x0:Math.min(S.spdMin, 95), x1:100, xLabel:'Fan speed (%)', yLabel:'Input (kW)', xName:'Speed', xUnit:'%', yUnit:'kW', xDec:0, yDec:1, aria:'Chiller and fan power versus fan speed'});
+  $('pl-head').innerHTML = '<tr><th>Fan speed</th><th>Water (' + tl + ')</th><th>Chiller kW</th><th>Fan kW</th><th>Total kW</th></tr>';
+  $('pl-body').innerHTML = sw.pts.filter(function(x){ return x === b || Math.abs(x.s / 10 - Math.round(x.s / 10)) < 1e-6; }).map(function(x){
+    return '<tr' + (x === b ? ' class="hl"' : '') + '><td>' + fmt(x.s, 0) + '%</td><td>' + fmt(toU('temp', tu, x.T), 1) + '</td><td>' + (x.side ? (x.side < 0 ? 'too cold' : 'too warm') : fmt(x.kw, 1)) + '</td><td>' + fmt(x.fan, 1) + '</td><td>' + fmt(x.tot, 1) + '</td></tr>'; }).join('');
+  var wl = []; for (var w = S.wbtNow; w >= 5 && wl.length < 6; w -= 3) wl.push(w);
+  $('pw-head').innerHTML = '<tr><th>WBT (' + tl + ')</th><th>Water (' + tl + ')</th><th>Fan speed</th><th>Total kW</th></tr>';
+  $('pw-body').innerHTML = wl.map(function(v, i){
+    var z = i ? plantSweep(md, v, S.chLoad, 2) : sw, g = z.best;
+    return '<tr' + (i ? '' : ' class="hl"') + '><td>' + fmt(toU('temp', tu, v), 1) + '</td>' + (g ? '<td>' + fmt(toU('temp', tu, g.T), 1) + '</td><td>' + fmt(g.s, 0) + '%</td><td>' + fmt(g.tot, 1) + '</td>'
+      : '<td colspan="3">' + (z.cold ? 'too cold even at minimum speed' : 'outside the table') + '</td>') + '</tr>'; }).join('');
+  plantRes = {b:b, full:full, tr:tr, wbt:S.wbtNow, load:S.chLoad};
+}
+
 function update(){
   resolveInputs(); updateMerkel(); updateApproach(); updateWater(); updateFan();
   towerDirty = true;
   if ($('tower').classList.contains('show')) updateTower();
+  if ($('plant').classList.contains('show')){ clearTimeout(plantTimer); plantTimer = setTimeout(updatePlant, 150); }
   autosave();
 }
 
@@ -1671,7 +1970,7 @@ function unitSelects(){            // stable key: nearest parent with an id + po
 }
 function snapshot(){
   var u = {}; unitSelects().forEach(function(x){ u[x.k] = x.s.value; });
-  return {v:2, name:$('pj-name').value.trim(), tag:$('pj-tag').value.trim(), S:JSON.parse(JSON.stringify(S)), units:u};
+  return {v:3, name:$('pj-name').value.trim(), tag:$('pj-tag').value.trim(), S:JSON.parse(JSON.stringify(S)), chl:JSON.parse(JSON.stringify(chl)), units:u};
 }
 function setSeg(id, v){ Array.prototype.forEach.call($(id).querySelectorAll('button'), function(b){ b.classList.toggle('on', b.getAttribute('data-v') === v); }); }
 function restore(d){
@@ -1679,10 +1978,10 @@ function restore(d){
   Object.keys(DEFAULTS).forEach(function(k){
     var v = src[k], def = DEF[k];
     // calculated flow and L/G may lie outside the entry limits, so they are recalculated rather than range-checked
-    var good = ENUMS[k] ? ENUMS[k].indexOf(v) >= 0 : typeof v === 'number' && isFinite(v) && (def ? v >= def.min - 1e-9 && v <= def.max + 1e-9 : v > 0);
+    var good = def && def.opt && v === null ? true : ENUMS[k] ? ENUMS[k].indexOf(v) >= 0 : typeof v === 'number' && isFinite(v) && (def ? v >= def.min - 1e-9 && v <= def.max + 1e-9 : v > 0);
     S[k] = good ? v : DEFAULTS[k];
   });
-  bad = {};
+  bad = {}; chl = cleanChl(d && d.chl); $('fanTwNote').textContent = '';
   if (d && d.units) unitSelects().forEach(function(x){
     var v = d.units[x.k];
     if (typeof v === 'string' && Array.prototype.some.call(x.s.options, function(o){ return o.value === v; })) x.s.value = v;
@@ -1695,7 +1994,7 @@ function restore(d){
   setCalc('flow', S.flowMode === 'heat'); setCalc('lg', S.lgMode === 'air');
   Object.keys(fieldEls).forEach(function(k){ syncField(k); });
   $('pj-name').value = d && typeof d.name === 'string' ? d.name : ''; $('pj-tag').value = d && typeof d.tag === 'string' ? d.tag : '';
-  showErrs(); update();
+  drawChTable(); showErrs(); update(); updatePlant();
   Object.keys(outs).forEach(function(k){ renderOut(outs[k]); });
 }
 var saveTimer = 0;
@@ -1742,7 +2041,7 @@ $('pj-new').addEventListener('click', function(){
 /* =================== one-page duty report =================== */
 var PAGE_TITLE = document.title;
 function buildReport(){
-  updateTower();
+  updateTower(); updatePlant();
   var t = lastTower, w = lastWater, P = shared.P, Q = heatRejection(S.flow, S.rng), feas = shared.feasible;
   function row(l, a, b){ return '<tr><td>' + l + '</td><td>' + a + '</td><td>' + b + '</td></tr>'; }
   function tC(l, v){ return row(l, fmt(v) + ' °C', fmt(v * 1.8 + 32) + ' °F'); }
@@ -1771,12 +2070,17 @@ function buildReport(){
       row('Operating weight', fmtN(b[11], 0) + ' kg', fmtN(b[11] * 2.20462, 0, 'en-US') + ' lb')]);
   } else h += '<p>No single catalogue model is offered for this duty.</p>';
   h += '</div>';
+  if (plantRes){
+    var pr = plantRes;
+    h += '<h3>Lowest chiller plus fan power at ' + fmt(pr.load, 0) + '% chiller load</h3>' + tbl([tC('Wet-bulb', pr.wbt), tC('Condenser water', pr.b.T),
+      row('Fan speed', fmt(pr.b.s, 0) + '%', 'same'), row('Chiller + fan input', fmt(pr.b.kw, 1) + ' + ' + fmt(pr.b.fan, 1) + ' = ' + fmt(pr.b.tot, 1) + ' kW', fmt(pr.b.tot / pr.tr, 3) + ' kW/TR')]);
+  }
   var n = [];
   if (!feas) n.push('The duty is infeasible: the air line crosses saturation. Widen the approach or cut the range.');
   if (S.tdb < S.twb - 1e-9) n.push('The dry-bulb entered was below the wet-bulb, so entering air is taken as saturated.');
   var cti = ctiNotes(P);
   if (cti.length) n.push('Outside CTI certification limits: ' + cti.join('; ') + '.');
-  n.push('Merkel method, counterflow, fans at full speed. Leaving air taken as saturated for evaporation.');
+  n.push('Merkel method, counterflow. Design duty is with fans at full speed. Leaving air taken as saturated for evaporation.');
   var tn = best ? '<li class="rp-tower">Tower suggestion uses fill exponent m = ' + fmt(S.m) + ', not a Bell test value. ' + t.mNote + '</li>' : '';
   h += '<h3>Notes</h3><ul>' + n.map(function(x){ return '<li>' + x + '</li>'; }).join('') + tn + '</ul>';
   h += '<div class="rp-foot">Estimate for study and preliminary sizing, not a certified selection. Confirm with the manufacturer\'s certified selection.<br><b>Prepared by S. Ganapathy Srenevasan</b></div>';
@@ -1808,7 +2112,7 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0){
 
 var last = load(KEY_LAST);
 if (last && last.S && last.v === 1 && last.S.m === 0.65 && !last.open) last.S.m = DEFAULTS.m;   // old default, not a saved project
-if (last && last.S){ openName = typeof last.open === 'string' ? last.open : ''; restore(last); } else update();
+if (last && last.S){ openName = typeof last.open === 'string' ? last.open : ''; restore(last); } else { drawChTable(); update(); }
 listProjects(); ready = true;
 })();
 </script>
