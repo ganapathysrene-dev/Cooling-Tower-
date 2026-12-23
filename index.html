@@ -453,7 +453,7 @@
           <li>Saturation pressure by Hyland–Wexler. Site pressure from altitude by the standard atmosphere.</li>
           <li>Supply curve KaV/L = C·(L/G)<sup>−m</sup>, with C fitted so supply equals demand at the design point.</li>
           <li>Heat-load mode: flow (L/s) = Q ÷ (4.18 × range). Air-flow mode: L/G = water mass flow ÷ dry-air mass flow, with water at 995.7 kg/m³. Air volume converts to dry-air mass with v = 0.287042 (T + 273.15)(1 + 1.607858 W) ÷ P (ASHRAE): saturated leaving air at the fan outlet, or entering air at its dry-bulb and wet-bulb at the inlet.</li>
-          <li>Tower selection: each Bell BCTI model's KaV/L at its catalogue rating (100/90/83 °F, sea level, catalogue water flow and fan air quantity taken as actual air at the fan outlet) sets C, with m from the Merkel tab. The predicted CWT is where that fill characteristic meets the demand at your duty, with the fans at catalogue speed. Only models running at 50 to 120% of their rated flow are offered; that window is this dashboard's own limit on extrapolation, not a Bell figure.</li>
+          <li>Tower selection: each Bell BCTI model's KaV/L at its catalogue rating (100/90/83 °F, sea level, catalogue water flow and fan air quantity taken as actual air at the fan outlet) sets C, with m from the Merkel tab (0.6 by default, ASHRAE Ch. 40). The predicted CWT is where that fill characteristic meets the demand at your duty, with the fans at catalogue speed. Only models running at 50 to 120% of their rated flow are offered; that window is this dashboard's own limit on extrapolation, not a Bell figure.</li>
           <li>Off-design: fan at full speed, so air flow is fixed and L/G scales with water flow. Range = design range × load fraction ÷ flow fraction.</li>
           <li>Heat rejection Q = flow (L/s) × 4.18 kJ/L·K × range, the same expression the water balance uses. Merkel enthalpy terms use Cp = 4.186 kJ/kg·K.</li>
           <li>Evaporation = dry air flow × (W<sub>out</sub> − W<sub>in</sub>). W<sub>in</sub> comes from the entering dry-bulb and wet-bulb. Leaving air is taken as saturated, at the temperature that closes the energy balance: G(h<sub>out</sub> − h<sub>in</sub>) = L·Cp·R + E·Cp·CWT. The reference sheet's fixed 80% method is shown beside it for comparison only.</li>
@@ -464,7 +464,7 @@
     </div>
 
     <footer>Estimates for study and preliminary sizing. <b>Not certified selections.</b> Merkel/Chebyshev per Ch. 40 Eq. (11); psychrometrics via Hyland–Wexler at site pressure. Validate against manufacturer curves (CTI-certified) before specifying.
-      <div>Version 12 · 23 December 2026</div>
+      <div>Version 13 · 23 December 2026</div>
       <div class="prepared">Prepared by <a href="https://www.linkedin.com/in/ganapathysre" target="_blank" rel="noopener">S. Ganapathy Srenevasan</a></div>
     </footer>
   </div>
@@ -570,7 +570,7 @@ var G = {
   range:{t:'Range', d:'Hot water temperature minus cold water temperature. Range is set by heat load and water flow, R = Q ÷ (ṁ·Cp), not by tower size. More load at constant flow raises the range; more flow at constant load lowers it.'},
   lg:{t:'Water/air ratio L/G', d:'Mass flow of water divided by mass flow of dry air through the fill (kg/kg). At higher L/G each kilogram of air absorbs more heat, so air enthalpy climbs faster through the fill, the driving force shrinks and the fill has to work harder.'},
   flow:{t:'Circulating water flow', d:'Water flow pumped through the condenser and over the tower. With the range it fixes the heat rejection, and the water balance uses it for evaporation and drift. It is the same value on the Merkel and Water balance tabs; editing either one updates both.'},
-  m:{t:'Fill exponent m', d:'Slope of the fill characteristic KaV/L = C·(L/G)<sup>−m</sup> on a log-log plot. It describes how fast the fill\'s transfer capability falls as L/G rises, and it drives every off-design result where L/G changes. It comes from fill test data, so use the fill or tower supplier\'s value.'},
+  m:{t:'Fill exponent m', d:'Slope of the fill characteristic KaV/L = C·(L/G)<sup>−m</sup> on a log-log plot. It describes how fast the fill\'s transfer capability falls as L/G rises, and it drives every off-design result where L/G changes. ASHRAE HVAC Systems & Equipment 2024, Ch. 40 (after Baker and Shryock) puts it between about 0.35 and 1.1, averaging 0.55 to 0.65, and treats 0.6 as accurate enough within its test range. The dashboard starts at 0.6. Use the fill or tower supplier\'s tested value when you have it.'},
   alt:{t:'Site altitude', d:'Height of the site above mean sea level. Barometric pressure falls with altitude, and at lower pressure saturated air holds more water vapour per kilogram of dry air, which raises its enthalpy at a given temperature. The resulting site pressure is used in every enthalpy value.'},
   load:{t:'Heat load (%)', d:'Heat rejected to the tower as a percentage of design. For a water-cooled chiller this is the cooling capacity plus the compressor power input. At constant flow, range changes in proportion to heat load.'},
   flowPct:{t:'Water flow (%)', d:'Circulating water flow as a percentage of design. With the fan at full speed the air flow stays fixed, so L/G changes in proportion to water flow.'},
@@ -612,7 +612,7 @@ var G = {
   maxlg:{t:'Maximum feasible L/G', d:'The L/G at which the air line first touches the saturation curve for the given WBT, approach and range. Required KaV/L rises steeply as L/G approaches it, and above it no amount of fill can meet the duty. The KaV/L vs L/G table lists the required KaV/L at each L/G up to this limit.'},
   dryair:{t:'Dry air flow', d:'Mass flow of dry air through the fill at the L/G in use: water mass flow ÷ L/G, with water at 995.7 kg/m³.'},
   airvol:{t:'Air volume', d:'Dry air flow × specific volume of the air at the chosen point, v = 0.287042 (T + 273.15)(1 + 1.607858 W) ÷ P in m³ per kg of dry air (ASHRAE). This is the volume the fan must move at that point.'},
-  towersel:{t:'Tower selection', d:'For each Bell BCTI model the dashboard back-calculates the fill characteristic from its catalogue rating (100 °F hot water, 90 °F cold water, 83 °F WBT) using the catalogue water flow and fan air quantity. It then predicts the cold water temperature that model gives at your WBT, range and flow, with its fans at catalogue speed. The suggested tower is the one with the smallest rated flow whose predicted CWT meets the required CWT with at least the chosen margin, among models running at 50 to 120% of rated flow; ties go to the lower fan power. The pick is repeated at other fill exponents, because m is not in the Bell data sheet and it can change the answer.'},
+  towersel:{t:'Tower selection', d:'For each Bell BCTI model the dashboard back-calculates the fill characteristic from its catalogue rating (100 °F hot water, 90 °F cold water, 83 °F WBT) using the catalogue water flow and fan air quantity. It then predicts the cold water temperature that model gives at your WBT, range and flow, with its fans at catalogue speed. The suggested tower is the one with the smallest rated flow whose predicted CWT meets the required CWT with at least the chosen margin, among models running at 50 to 120% of rated flow; ties go to the lower fan power. The pick is repeated across the fill exponent range in ASHRAE Ch. 40, because m is not in the Bell data sheet and it can change the answer.'},
   margin:{t:'Margin on CWT', d:'Required CWT minus predicted CWT. A positive margin means the model cools below the required temperature. The minimum margin covers uncertainty in the back-calculation (fill exponent, catalogue rounding, air density basis), so confirm the choice with the supplier\'s certified selection.'},
   ctilim:{t:'CTI certification limits', d:'CTI STD-201 certifies thermal performance of evaporative towers only within set limits, as published by manufacturers: WBT 10 to 32.2 °C, range at least 2.2 °C, approach at least 2.8 °C (5 °F), entering water up to 51.7 °C and barometric pressure 91.4 to 105 kPa (sea level to roughly 850 m). A duty outside them cannot carry a CTI-certified rating, so ask the supplier for a performance guarantee and a site test.'},
   ratingpt:{t:'Catalogue rating point', d:'Bell rates the BCTI series at 100 °F hot water, 90 °F cold water and 83 °F WBT: 37.8 °C / 32.2 °C / 28.3 °C, a 5.6 °C range and 3.9 °C approach. The table shows the L/G and KaV/L each model reaches at that point.'},
@@ -634,7 +634,7 @@ function ib(k){ return '<button type="button" class="ib no-print" data-g="' + k 
 document.querySelector('.container').innerHTML = document.querySelector('.container').innerHTML.replace(/<!--ib:(\w+)-->/g, function(_, k){ return ib(k); });
 
 /* =================== state (always SI) =================== */
-var S = { twb:24, tdb:32, app:4.5, rng:6, lg:1.2, flow:150, m:0.65, alt:0,
+var S = { twb:24, tdb:32, app:4.5, rng:6, lg:1.2, flow:150, m:0.6, alt:0,
           wbtNow:26, load:100, flowPct:100,
           cyc:4, drift:0.005, spd:100, fam:'flow', yMode:'app',
           flowMode:'flow', Qin:3762, lgMode:'direct', basis:'out', airVal:110, airUnit:'v:m3s', twMargin:0.2 };
@@ -648,7 +648,7 @@ var DEF = {
   rng:    {label:'Range',                 dim:'dtemp', u:'C',  min:1,    max:20,    g:'range'},
   lg:     {label:'Water/air ratio L/G',   unit:'',           min:0.3,  max:3,     g:'lg'},
   flow:   {label:'Circulating flow',      dim:'flow',  u:'Ls', min:1,    max:10000, g:'flow'},
-  m:      {label:'Fill exponent m',       unit:'',           min:0.3,  max:1,     g:'m'},
+  m:      {label:'Fill exponent m',       unit:'',           min:0.3,  max:1.1,   g:'m'},
   alt:    {label:'Site altitude',         dim:'alt',   u:'m',  min:-100, max:4000,  g:'alt'},
   wbtNow: {label:'Current WBT',           dim:'temp',  u:'C',  min:5,    max:35,    g:'wbtNow'},
   load:   {label:'Heat load',             unit:'%',          min:20,   max:130,   g:'load'},
@@ -1215,7 +1215,7 @@ function bellRate(){
 function twSel(dim){ return $('twUnits').querySelector('select[data-tw="' + dim + '"]').value; }
 
 var FLOW_LO = 0.5, FLOW_HI = 1.2;   // share of rated flow a model may run at; this dashboard's limit, not Bell's
-var M_CHECK = [0.3, 0.5, 0.65, 0.8, 1];
+var M_CHECK = [0.35, 0.55, 0.6, 0.65, 1.1];   // ASHRAE Ch. 40: range 0.35 to 1.1, average 0.55 to 0.65, 0.6 as the working value
 function twOrder(a, c){ return a.b[1] - c.b[1] || a.bhpT - c.bhpT || a.b[11] - c.b[11]; }
 function pickAtM(res, m, P){         // same rule as the main pick, without solving every cold water temperature
   var ok = res.filter(function(x){
@@ -1292,8 +1292,13 @@ function updateTower(){
 
   var picks = M_CHECK.map(function(m){ return {m:m, p:pickAtM(res, m, P)}; }), cti = ctiNotes(P), notes = [];
   var varies = picks.some(function(x){ return x.p !== picks[0].p; });
-  if (best || varies) notes.push((varies ? '<b>The pick depends on the fill exponent m:</b> ' : 'Same pick at every fill exponent checked: ') +
-    picks.map(function(x){ return 'm ' + x.m + ' → ' + (x.p || 'none'); }).join('; ') + '.' + (varies ? ' Ask Bell for the tested m before relying on one model.' : ''));
+  function pk(i){ return picks[i].p || 'none'; }
+  var bandSame = pk(1) === pk(2) && pk(2) === pk(3), mNote = !varies
+    ? 'Same pick across ASHRAE\'s whole range for the fill exponent, m 0.35 to 1.1: ' + pk(2) + '.'
+    : (bandSame ? 'Same pick across ASHRAE\'s average range for the fill exponent, m 0.55 to 0.65: ' + pk(2) + '.'
+                : 'The pick changes within ASHRAE\'s average range for the fill exponent: m 0.55 → ' + pk(1) + ', 0.6 → ' + pk(2) + ', 0.65 → ' + pk(3) + '. Get the tested m from Bell before relying on one model.') +
+      ' At the extremes: m 0.35 → ' + pk(0) + ', 1.1 → ' + pk(4) + '.';
+  if (best || varies) notes.push(mNote);
   if (cti.length) notes.push('<b>Outside CTI certification limits:</b> ' + cti.join('; ') + '. Ask for a supplier performance guarantee.');
   else if (best && best.cwt - S.twb < 5 / 1.8 - 0.005) notes.push('This model is predicted to reach an approach of ' + DT(best.cwt - S.twb).slice(1) + ', closer than the 2.8 °C (5 °F) CTI certifies. Treat the margin as indicative.');
   $('tw-notes').innerHTML = notes.join('<br>');
@@ -1312,7 +1317,7 @@ function updateTower(){
       '</td><td class="' + (meets ? 'ok' : 'no') + '">' + (isFinite(x.margin) ? (x.margin >= 0 ? '+' : '') + fmt(toU('dtemp', tu, x.margin)) : '—') + '</td><td>' + x.b[6] + ' × ' + x.b[5] +
       '</td><td>' + fmtN(toU('power', pu, x.bhpT), 1) + '</td><td>' + fmtN(toU('mass', mu, x.b[11]), 0, U.mass[mu].loc) + '</td></tr>';
   }).join('');
-  lastTower = {res:res, best:best, tl:tl, tu:tu, cwtReq:cwtReq, dutyGpm:dutyGpm, picks:picks, varies:varies, cti:cti};
+  lastTower = {res:res, best:best, tl:tl, tu:tu, cwtReq:cwtReq, dutyGpm:dutyGpm, picks:picks, mNote:mNote, cti:cti};
 }
 
 function heatRejection(flowLs, rng){ return flowLs * 4.18 * rng; }   // kW, as in the water balance
@@ -1666,7 +1671,7 @@ function unitSelects(){            // stable key: nearest parent with an id + po
 }
 function snapshot(){
   var u = {}; unitSelects().forEach(function(x){ u[x.k] = x.s.value; });
-  return {v:1, name:$('pj-name').value.trim(), tag:$('pj-tag').value.trim(), S:JSON.parse(JSON.stringify(S)), units:u};
+  return {v:2, name:$('pj-name').value.trim(), tag:$('pj-tag').value.trim(), S:JSON.parse(JSON.stringify(S)), units:u};
 }
 function setSeg(id, v){ Array.prototype.forEach.call($(id).querySelectorAll('button'), function(b){ b.classList.toggle('on', b.getAttribute('data-v') === v); }); }
 function restore(d){
@@ -1772,7 +1777,7 @@ function buildReport(){
   var cti = ctiNotes(P);
   if (cti.length) n.push('Outside CTI certification limits: ' + cti.join('; ') + '.');
   n.push('Merkel method, counterflow, fans at full speed. Leaving air taken as saturated for evaporation.');
-  var tn = best ? '<li class="rp-tower">Tower suggestion uses an assumed fill exponent m = ' + fmt(S.m) + '.' + (t.varies ? ' The model changes with m: ' + t.picks.map(function(x){ return x.m + ' → ' + (x.p || 'none'); }).join(', ') + '.' : '') + '</li>' : '';
+  var tn = best ? '<li class="rp-tower">Tower suggestion uses fill exponent m = ' + fmt(S.m) + ', not a Bell test value. ' + t.mNote + '</li>' : '';
   h += '<h3>Notes</h3><ul>' + n.map(function(x){ return '<li>' + x + '</li>'; }).join('') + tn + '</ul>';
   h += '<div class="rp-foot">Estimate for study and preliminary sizing, not a certified selection. Confirm with the manufacturer\'s certified selection.<br><b>Prepared by S. Ganapathy Srenevasan</b></div>';
   $('rp-page').innerHTML = h;
@@ -1802,6 +1807,7 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0){
 }
 
 var last = load(KEY_LAST);
+if (last && last.S && last.v === 1 && last.S.m === 0.65 && !last.open) last.S.m = DEFAULTS.m;   // old default, not a saved project
 if (last && last.S){ openName = typeof last.open === 'string' ? last.open : ''; restore(last); } else update();
 listProjects(); ready = true;
 })();
