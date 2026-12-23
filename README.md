@@ -42,7 +42,7 @@ Results are estimates for study and preliminary sizing, not certified selections
 
 ## Publishing an update
 
-Replace `index.html`, then change `CACHE_VERSION` in `sw.js` (for example from `cooling-tower-v14` to `cooling-tower-v15`) and the version line in the page footer. Without that change, phones that already installed the app keep showing the old copy.
+Replace `index.html`, then change `CACHE_VERSION` in `sw.js` (for example from `cooling-tower-v15` to `cooling-tower-v16`) and the version line in the page footer. Without that change, phones that already installed the app keep showing the old copy.
 
 ## Author
 

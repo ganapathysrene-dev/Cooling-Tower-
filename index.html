@@ -216,7 +216,7 @@
       <div class="header-left">
         <div class="eyebrow">ASHRAE Handbook · HVAC Systems &amp; Equipment 2024 · Ch. 40</div>
         <h1>Cooling Tower Performance</h1>
-        <p class="subtitle">Four calculators over the chapter's thermal method: Merkel demand by Chebyshev integration, off-design performance with manufacturer-style curves, consumptive water balance, and fan affinity.</p>
+        <p class="subtitle">Six calculators built on the chapter's thermal method: Merkel demand by Chebyshev integration, off-design performance, tower selection, water balance, fan speed, and chiller plus fan power.</p>
       </div>
       <div class="hdr-tools no-print">
         <button id="export-pdf-btn" class="export-btn" type="button">⭳ Export to PDF</button>
@@ -242,10 +242,13 @@
     <div class="workflow no-print">
       <div class="t">Workflow</div>
       <div class="wf">
-        <div style="border-color:var(--water)"><b>1. Size Tower</b><span>Set WBT, approach, range, L/G and flow. Read required KaV/L and heat rejection.</span></div>
-        <div style="border-color:var(--clay)"><b>2. Check Off-Design</b><span>See approach and CWT at other WBT, heat load and water flow.</span></div>
-        <div style="border-color:var(--gold)"><b>3. Water Budget</b><span>Confirm make-up, evaporation, blowdown and drift.</span></div>
-        <div style="border-color:var(--sky)"><b>4. Fan and Chiller Power</b><span>See what a slower fan does to cold water, then find the lowest chiller plus fan kW.</span></div>
+        <div style="border-color:var(--water)"><b>1. Merkel</b><span>Set the design duty. Read KaV/L and heat rejection.</span></div>
+        <div style="border-color:var(--clay)"><b>2. Approach vs WB</b><span>Check CWT at other wet-bulbs, loads and flows.</span></div>
+        <div style="border-color:var(--gold)"><b>3. Tower selection</b><span>Shortlist a Bell model. Read its limits.</span></div>
+        <div style="border-color:var(--sky)"><b>4. Water balance</b><span>Set cycles and drift. Read make-up.</span></div>
+        <div style="border-color:var(--water)"><b>5. Fan laws</b><span>See what a slower fan saves and how much it warms the water.</span></div>
+        <div style="border-color:var(--clay)"><b>6. Chiller + fan</b><span>Enter the project's chiller kW. Find the lowest total.</span></div>
+        <div style="border-color:var(--ink)"><b>7. Save and report</b><span>Save the project above, then open Duty report.</span></div>
       </div>
     </div>
 
@@ -537,7 +540,7 @@
     </div>
 
     <footer>Estimates for study and preliminary sizing. <b>Not certified selections.</b> Merkel/Chebyshev per Ch. 40 Eq. (11); psychrometrics via Hyland–Wexler at site pressure. Validate against manufacturer curves (CTI-certified) before specifying.
-      <div>Version 14 · 23 December 2026</div>
+      <div>Version 15 · 23 December 2026</div>
       <div class="prepared">Prepared by <a href="https://www.linkedin.com/in/ganapathysre" target="_blank" rel="noopener">S. Ganapathy Srenevasan</a></div>
     </footer>
   </div>
