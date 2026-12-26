@@ -141,6 +141,12 @@
     .proj-msg { font: 12px var(--sans); color: var(--dim); flex: 1 1 100%; }
     .note { background: #f7efd9; border: 1px solid var(--gold); color: #5a4312; padding: 10px 14px; font: 13px/1.5 var(--sans); border-radius: 2px; margin-top: 12px; }
     .note:empty { display: none; }
+    .imp { border: 1px solid var(--water); padding: 14px; margin-top: 12px; border-radius: 2px; font: 13px/1.5 var(--sans); }
+    .imp[hidden], .tools[hidden] { display: none; }
+    .imp .opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 10px 0; }
+    .imp label { display: block; font-size: 12px; color: var(--dim); }
+    .imp select { display: block; width: 100%; margin-top: 4px; }
+    .imp table { width: auto; } .imp th, .imp td { padding: 5px 9px; white-space: nowrap; }
 
     /* one-page duty sheet */
     #report { display: none; }
@@ -467,17 +473,20 @@
       <div class="panel zone">
         <div class="ptitle">Chiller data for this project<!--ib:chtable--></div>
         <div class="fields" id="plantFields" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))"></div>
-        <div class="chart-sub" style="margin:16px 0 8px">Chiller input at each load and entering condenser water temperature, from the selection run at the design condenser flow, in kW or kW/TR. At least 3 temperatures per load, including one warmer than your design cold water: the best point is often warmer. Import the matrix from an Excel sheet (.xlsx or .csv: temperatures across the top row, load % down the first column), or paste a block from Excel into any cell.</div>
+        <div class="chart-sub" style="margin:16px 0 8px">Chiller input at each load and entering condenser water temperature, from the selection run at the design condenser flow, in kW, kW/TR or COP. At least 3 temperatures per load, reaching 3 to 5 °C warmer than your design cold water: the best point is often warmer. Import from Excel (.xlsx or .csv) shows a preview before anything changes. The template has the layout ready. You can also paste a block from Excel into any cell.</div>
         <div class="tools" id="chUnit" style="margin-bottom:8px"></div>
         <div class="tbl-wrap"><table class="ch-in" id="chTable"></table></div>
         <div class="tools no-print" style="margin-top:10px">
           <button type="button" class="btn2" id="chImp">Import from Excel</button>
           <input type="file" id="chFile" accept=".xlsx,.csv,.txt,.tsv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden>
+          <button type="button" class="btn2" id="chTpl">Excel template</button>
           <button type="button" class="btn2" id="chRow">Add load</button>
           <button type="button" class="btn2" id="chCol">Add temperature</button>
           <button type="button" class="btn2" id="chClear">Clear table</button>
         </div>
-        <div class="note" id="chImpNote"></div>
+        <div class="imp no-print" id="chPrev" hidden></div>
+        <div class="note" id="chImpNote" role="status"></div>
+        <div class="tools no-print" id="chUndoBox" style="margin-top:10px" hidden><button type="button" class="btn2" id="chUndo">Undo import</button></div>
         <div class="err" id="plantErr"></div>
         <div class="note" id="chNote"></div>
         <div class="explain" hidden></div>
@@ -499,6 +508,7 @@
             <div class="stat sky"><div class="stat-label">Fan input<!--ib:fanel--></div><div class="stat-line"><span class="stat-value" id="p-fan">—</span><span class="stat-unit">kW</span></div></div>
             <div class="stat wide"><div class="stat-label">Chiller plus fan</div><div class="stat-line"><span class="stat-value" id="p-tot">—</span><span class="stat-unit">kW</span></div><div class="stat-sub" id="p-tr"></div></div>
           </div>
+          <div class="note" id="p-limit"></div>
           <div class="subline" id="p-sub"></div>
         </div>
         <div class="explain" hidden></div>
@@ -514,6 +524,7 @@
           <div class="chart-head"><div class="chart-title">Best point at lower wet-bulbs</div></div>
           <div class="chart-sub">Same chiller load. A starting point for a condenser water reset schedule.</div>
           <div class="tbl-wrap"><table><thead id="pw-head"></thead><tbody id="pw-body"></tbody></table></div>
+          <div class="chart-sub" id="pw-foot" style="margin-top:8px"></div>
         </div>
       </div>
     </div>
@@ -543,7 +554,7 @@
     </div>
 
     <footer>Estimates for study and preliminary sizing. <b>Not certified selections.</b> Merkel/Chebyshev per Ch. 40 Eq. (11); psychrometrics via Hyland–Wexler at site pressure. Validate against manufacturer curves (CTI-certified) before specifying.
-      <div>Version 16 · 26 December 2026</div>
+      <div>Version 17 · 26 December 2026</div>
       <div class="prepared">Prepared by <a href="https://www.linkedin.com/in/ganapathysre" target="_blank" rel="noopener">S. Ganapathy Srenevasan</a></div>
     </footer>
   </div>
@@ -685,7 +696,7 @@ var G = {
   cap:{t:'Chiller cooling capacity at 100%', d:'Cooling capacity that the 100% row of the chiller table refers to, for all chillers served by this tower. This is cooling, not rejected heat.'},
   chLoad:{t:'Chiller load', d:'Cooling load as a percentage of the capacity above. It must lie within the loads entered in the table.'},
   cwtMin:{t:'Minimum condenser water temperature', d:'Lowest entering condenser water the chiller manufacturer allows. The dashboard never recommends water colder than this. Left blank, the coldest temperature in the table is the limit.'},
-  chtable:{t:'Chiller table', d:'Electrical input from this project\'s chiller selection, at each load and entering condenser water temperature, as total kW or as kW/TR. kW/TR is converted with the cooling capacity: kW = kW/TR × load % × capacity in TR. Run the selection at the design condenser flow. If several chillers share the tower, enter their total. Import from Excel reads the first sheet that holds a matrix: temperatures across the top, load % down the side (either way round works). The table is saved with the project and is never filled with typical values.'},
+  chtable:{t:'Chiller table', d:'Electrical input from this project\'s chiller selection, at each load and entering condenser water temperature, as total kW, kW/TR or COP. kW/TR and COP are converted with the cooling capacity: kW = kW/TR × load % × capacity in TR, or load % × capacity in kW ÷ COP. A COP outside 2 to 20 blocks the result. Run the selection at the design condenser flow. If several chillers share the tower, enter their total. Import from Excel shows how the sheet was read (basis, units, which way round) so you can correct it before it replaces the table. The table is saved with the project and is never filled with typical values.'},
   combined:{t:'Lowest chiller plus fan power', d:'The fan speed at which chiller input plus tower fan input is smallest. The minimum is usually flat, so the range within 1% is shown too; anywhere in it is a sound setpoint.'},
   affinity:{t:'Fan affinity laws', d:'Relations for a given fan in a fixed system: airflow ∝ N, static pressure ∝ N², power ∝ N³. They hold while the system resistance curve and air density do not change.'},
   fanfull:{t:'Fan at full speed', d:'The off-design estimator and performance curves assume air flow at its design value, so any change in water flow changes L/G directly. For reduced fan speed use the Fan laws tab.'},
@@ -992,7 +1003,7 @@ addOut('f-pen', 'dtemp', 'C', 2);
 addOut('f-kw', 'power', 'kW', 1);
 addOut('p-cwt', 'temp', 'C', 1).after = function(){ updatePlant(); };
 $('chUnit').innerHTML = '<span style="font:12px var(--sans);color:var(--dim)">Condenser water</span>' + unitSelect('temp', 'C') +
-  '<span style="font:12px var(--sans);color:var(--dim);margin-left:14px">Values in</span><select id="chBasis" aria-label="Chiller table values"><option value="kw">kW</option><option value="kwtr">kW/TR</option></select>';
+  '<span style="font:12px var(--sans);color:var(--dim);margin-left:14px">Values in</span><select id="chBasis" aria-label="Chiller table values"><option value="kw">kW</option><option value="kwtr">kW/TR</option><option value="cop">COP</option></select>';
 // water balance outputs: original option lists and 3 / 2 decimals
 var WOPT = ['Ls','Lhr','Lday','GPM','m3hr'];
 ['w-evap','w-blow','w-drift'].forEach(function(id){ var o = addOut(id, 'wflow', 'Ls', 3, WOPT); o.raw = true; });
@@ -1722,14 +1733,16 @@ $('fanFromTower').addEventListener('click', function(){
 });
 
 /* =================== chiller + fan (project's own chiller data) =================== */
-function blankChl(b){ return {basis:b === 'kwtr' ? 'kwtr' : 'kw', temps:[null,null,null,null], loads:[null,null,null,null], kw:[0,1,2,3].map(function(){ return [null,null,null,null]; })}; }
+var BASIS = {kw:'kW', kwtr:'kW/TR', cop:'COP'};
+function okBasis(b){ return BASIS.hasOwnProperty(b) ? b : 'kw'; }
+function blankChl(b){ return {basis:okBasis(b), temps:[null,null,null,null], loads:[null,null,null,null], kw:[0,1,2,3].map(function(){ return [null,null,null,null]; })}; }
 var chl = blankChl(), CH_MAXT = 8, CH_MAXL = 12, plantRes = null, plantTimer = 0;
 function cleanChl(d){           // accept only well-formed saved tables
   if (!d || !Array.isArray(d.temps) || !Array.isArray(d.loads) || !Array.isArray(d.kw)) return blankChl();
   function n(v){ return typeof v === 'number' && isFinite(v) ? v : null; }
   var t = d.temps.slice(0, CH_MAXT).map(n), l = d.loads.slice(0, CH_MAXL).map(n);
   if (!t.length || !l.length) return blankChl();
-  return {basis:d.basis === 'kwtr' ? 'kwtr' : 'kw', temps:t, loads:l, kw:l.map(function(_, i){ return t.map(function(_, j){ return n((Array.isArray(d.kw[i]) ? d.kw[i] : [])[j]); }); })};
+  return {basis:okBasis(d.basis), temps:t, loads:l, kw:l.map(function(_, i){ return t.map(function(_, j){ return n((Array.isArray(d.kw[i]) ? d.kw[i] : [])[j]); }); })};
 }
 function chU(){ return $('chUnit').querySelector('select').value; }
 function chShow(r, c){          // row 0 = temperatures, column 0 = loads
@@ -1737,7 +1750,7 @@ function chShow(r, c){          // row 0 = temperatures, column 0 = loads
   return v === null ? '' : String(+(r === 0 ? toU('temp', chU(), v) : v).toFixed(r && c ? 4 : 2));
 }
 function chSet(r, c, txt){
-  var v = parseFloat(String(txt).replace(/,/g, '')); if (!isFinite(v) || (r > 0 && v <= 0)) v = null;
+  var v = cellNum(txt); if (v === null || (r > 0 && v <= 0)) v = null;
   if (r === 0 && c === 0) return;
   if (r === 0) chl.temps[c - 1] = v === null ? null : frU('temp', chU(), v);
   else if (c === 0) chl.loads[r - 1] = v; else chl.kw[r - 1][c - 1] = v;
@@ -1749,9 +1762,9 @@ function drawChTable(){
   for (var r0 = 0; r0 <= chl.loads.length; r0++){
     h += '<tr' + (r0 ? '' : ' class="hd"') + '>';
     for (var c = 0; c <= chl.temps.length; c++){
-      if (!r0 && !c){ h += '<th>Load % \\ ' + tl + (chl.basis === 'kwtr' ? '<br><span style="font-weight:400">kW/TR</span>' : '<br><span style="font-weight:400">kW</span>') + '</th>'; continue; }
+      if (!r0 && !c){ h += '<th>Load % \\ ' + tl + '<br><span style="font-weight:400">' + BASIS[chl.basis] + '</span>' + '</th>'; continue; }
       h += '<td' + (c ? '' : ' class="hd"') + '><input type="number" inputmode="decimal" step="any" data-r="' + r0 + '" data-c="' + c + '" value="' + chShow(r0, c) + '" aria-label="' +
-        (!r0 ? 'Condenser water temperature ' + c : !c ? 'Load percent, row ' + r0 : 'Chiller ' + (chl.basis === 'kwtr' ? 'kW/TR' : 'kW') + ', load row ' + r0 + ', temperature ' + c) + '"></td>';
+        (!r0 ? 'Condenser water temperature ' + c : !c ? 'Load percent, row ' + r0 : 'Chiller ' + BASIS[chl.basis] + ', load row ' + r0 + ', temperature ' + c) + '"></td>';
     }
     h += '</tr>';
   }
@@ -1777,22 +1790,57 @@ $('chTable').addEventListener('paste', function(e){
 $('chUnit').querySelector('select').addEventListener('change', drawChTable);
 $('chRow').addEventListener('click', function(){ addChRow(); drawChTable(); });
 $('chCol').addEventListener('click', function(){ addChCol(); drawChTable(); });
-$('chClear').addEventListener('click', function(){ if (confirm('Clear the chiller table?')){ chl = blankChl(chl.basis); $('chImpNote').textContent = ''; drawChTable(); chChanged(); } });
+$('chClear').addEventListener('click', function(){ if (confirm('Clear the chiller table?')){ chl = blankChl(chl.basis); impReset(); drawChTable(); chChanged(); } });
 $('chBasis').addEventListener('change', function(){ chl.basis = this.value; drawChTable(); chChanged(); });
+var imp = null, chUndo = null;     // open preview; table before the last import
+function impReset(){ imp = null; chUndo = null; $('chPrev').hidden = true; $('chPrev').innerHTML = ''; $('chUndoBox').hidden = true; $('chImpNote').textContent = ''; }
 $('chImp').addEventListener('click', function(){ $('chFile').value = ''; $('chFile').click(); });
 $('chFile').addEventListener('change', function(){
   var f = this.files && this.files[0]; if (!f) return;
-  var note = $('chImpNote'); note.textContent = 'Reading ' + f.name + '…';
-  var xl = /\.xlsx$/i.test(f.name);
-  (xl ? f.arrayBuffer().then(xlsxSheets) : f.text().then(function(t){ return [{name:f.name, grid:textGrid(t)}]; })).then(function(sheets){
-    for (var i = 0; i < sheets.length; i++){ var m = findMatrix(sheets[i].grid); if (m){ applyMatrix(m, f.name + (xl ? ', sheet ' + sheets[i].name : '')); return; } }
-    note.textContent = 'No matrix found in ' + f.name + '. Lay it out with condenser water temperatures across one row, load % down the column to their left, and the chiller values in between.';
+  var note = $('chImpNote'), xl = /\.xlsx$/i.test(f.name); imp = null; $('chPrev').hidden = true;
+  if (/\.xls$/i.test(f.name)){ note.textContent = 'Old .xls files cannot be read. Save it as .xlsx in Excel and import that.'; return; }
+  note.textContent = 'Reading ' + f.name + '…';
+  (xl ? f.arrayBuffer().then(xlsxSheets) : f.text().then(function(t){ return [{name:f.name, grid:textGrid(t), empty:0}]; })).then(function(sheets){
+    var found = [], empty = 0;
+    sheets.forEach(function(sh){ var m = findMatrix(sh.grid); if (m) found.push({name:sh.name, m:m, empty:sh.empty}); empty += sh.empty; });
+    var full = found.filter(function(x){ return x.m.n > 0; });
+    if (!full.length){
+      note.textContent = empty ? f.name + ' has formulas with no saved results. Open it in Excel, save it, and import it again.'
+        : found.length ? f.name + ' has the loads and temperatures but no chiller values.'
+        : 'No matrix found in ' + f.name + '. Put condenser water temperatures across one row, loads down one column to their left, and the chiller values in between. The Excel template has this layout.';
+      return;
+    }
+    imp = {file:f.name, found:full, i:0}; guessImport(); note.textContent = ''; drawPreview();
   }).catch(function(e){ note.textContent = 'Could not read ' + f.name + ': ' + (e && e.message ? e.message : e) + '. Save it as .xlsx or .csv and try again.'; });
+});
+$('chPrev').addEventListener('change', function(e){
+  var k = e.target.getAttribute('data-imp'); if (!k || !imp) return;
+  if (k === 'i'){ imp.i = +e.target.value; guessImport(); } else { imp[k] = e.target.value; if (k === 'dir') guessUnits(); }
+  drawPreview(); var s = $('chPrev').querySelector('[data-imp="' + k + '"]'); if (s) s.focus();
+});
+$('chPrev').addEventListener('click', function(e){
+  var a = e.target.getAttribute('data-act'); if (!a || !imp) return;
+  if (a === 'cancel'){ imp = null; $('chPrev').hidden = true; $('chImpNote').textContent = 'Import cancelled. The table is unchanged.'; return; }
+  var r = readImport(); if (r.stop) return;
+  chUndo = {chl:chl, u:chU()};
+  chl = {basis:imp.basis, temps:r.temps.map(function(t){ return frU('temp', imp.tu, t); }), loads:r.loads, kw:r.vals};
+  $('chUnit').querySelector('select').value = imp.tu;
+  $('chImpNote').textContent = 'Imported ' + r.loads.length + ' loads × ' + r.temps.length + ' temperatures from ' + imp.file + ' as ' + BASIS[imp.basis] + '.' + (imp.lu === 'tr' ? ' Loads were converted to % with ' + fmtN(S.cap / 3.51685, 0) + ' TR. If you change the capacity, import again.' : '');
+  imp = null; $('chPrev').hidden = true; $('chUndoBox').hidden = false; drawChTable(); chChanged();
+});
+$('chUndo').addEventListener('click', function(){
+  if (!chUndo) return; chl = chUndo.chl; $('chUnit').querySelector('select').value = chUndo.u;
+  impReset(); $('chImpNote').textContent = 'Import undone. The earlier table is back.'; drawChTable(); chChanged();
+});
+$('chTpl').addEventListener('click', function(){
+  var b = atob(CH_TPL), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
+  var url = URL.createObjectURL(new Blob([a], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})), l = document.createElement('a');
+  l.href = url; l.download = 'chiller-matrix-template.xlsx'; document.body.appendChild(l); l.click(); document.body.removeChild(l); setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
 });
 
 /* ---- import: .xlsx (read in the browser, no library) and .csv ---- */
 function textGrid(t){
-  var lines = t.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n'), sep = /\t/.test(t) ? '\t' : /;/.test(lines[0] || '') && !/,/.test(lines[0] || '') ? ';' : ',';
+  var lines = t.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n'), sep = /\t/.test(t) ? '\t' : lines.filter(function(l){ return /;/.test(l); }).length > lines.length / 2 - 1 && /;/.test(t) ? ';' : ',';
   return lines.map(function(ln){
     var out = [], cur = '', q = false;
     for (var i = 0; i < ln.length; i++){
@@ -1832,60 +1880,110 @@ function xlsxSheets(buf){
     if (!list.length) list = Object.keys(files).filter(function(f){ return /^xl\/worksheets\/sheet\d+\.xml$/.test(f); }).sort().map(function(f){ return {name:f, path:f}; });
     return Promise.all(list.map(function(sh){ return get(sh.path); })).then(function(txts){
       return list.map(function(sh, i){
-        var grid = [];
+        var grid = [], empty = 0;
         tags(xml(txts[i]), 'c').forEach(function(c){
           var ref = c.getAttribute('r') || '', m = /^([A-Z]+)(\d+)$/.exec(ref); if (!m) return;
           var col = 0; for (var j = 0; j < m[1].length; j++) col = col * 26 + m[1].charCodeAt(j) - 64;
           var t = c.getAttribute('t'), v = tags(c, 'v')[0], val = v ? v.textContent : '';
           if (t === 's') val = ss[+val] || ''; else if (t === 'inlineStr') val = tags(c, 't').map(function(x){ return x.textContent; }).join('');
+          if (val === '' && !t && tags(c, 'f').length) empty++;
           (grid[+m[2] - 1] = grid[+m[2] - 1] || [])[col - 1] = val;
         });
         for (var g = 0; g < grid.length; g++) grid[g] = grid[g] || [];
-        return {name:sh.name, grid:grid};
+        return {name:sh.name, grid:grid, empty:empty};
       });
     });
   });
 }
-function findMatrix(grid){      // first row with 3+ numbers is the header; the column left of them holds the other axis
-  function num(x){ if (x === undefined || x === null) return null; var s = String(x).replace(/[%,\s]|°[CF]?/g, ''); if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(s)) return null; return parseFloat(s); }
-  var text = grid.map(function(r){ return r.join(' '); }).join(' ');
+function cellNum(x){               // a cell as a number, or null; 0,598 and 5,88 are decimals, 1,234 is thousands
+  if (x === undefined || x === null) return null;
+  var s = String(x).replace(/[%\s]|°\s*[CF]?/g, '');
+  if (/^[-+]?[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/.test(s)) s = s.replace(/,/g, ''); else if (/^[-+]?\d*,\d+$/.test(s)) s = s.replace(',', '.');
+  return /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(s) ? parseFloat(s) : null;
+}
+function span(a){ return {lo:Math.min.apply(null, a), hi:Math.max.apply(null, a)}; }
+function monotonic(a){ var d = a[1] - a[0]; return a.every(function(v, i){ return !i || (v - a[i - 1]) * d > 0; }); }
+function likeTemps(a){ var q = span(a); return (q.lo >= 5 && q.hi <= 50 && q.hi - q.lo <= 30) || (q.lo >= 40 && q.hi <= 122 && q.hi - q.lo <= 55); }
+function loadScore(a){            // how much a list of numbers looks like loads
+  var q = span(a);
+  return (a.some(function(v){ return Math.abs(v - 100) < 1e-6 || Math.abs(v - 1) < 1e-9; }) ? 3 : 0) + (q.hi <= 1.2 ? 3 : 0) + (q.hi > 130 ? 3 : 0) + (q.lo > 0 && q.hi / q.lo >= 1.8 ? 1 : 0) + (q.hi - q.lo > 30 ? 1 : 0) + (likeTemps(a) ? 0 : 1);
+}
+function findMatrix(grid){        // the header row and side column that enclose the most values
+  var best = null;
   for (var r = 0; r < grid.length; r++){
-    var row = grid[r] || [], cols = [];
-    for (var c = 0; c < row.length; c++) if (num(row[c]) !== null) cols.push(c);
-    if (cols.length < 3) continue;
-    var c0 = cols[0] - 1; if (c0 < 0){ c0 = cols.shift(); }
+    var row = grid[r], cols = [];
+    for (var c = 0; c < row.length; c++) if (cellNum(row[c]) !== null) cols.push(c);
+    if (cols.length && cols[0] === 0) cols.shift();          // a number in the corner is not a heading
     if (cols.length < 2) continue;
-    var hdr = cols.map(function(c){ return num(row[c]); }), side = [], vals = [];
-    for (var r2 = r + 1; r2 < grid.length; r2++){
-      var rw = grid[r2] || [], a = num(rw[c0]);
-      if (a === null){ if (side.length) break; continue; }
-      side.push(a); vals.push(cols.map(function(c){ return num(rw[c]); }));
+    var hdr = cols.map(function(c){ return cellNum(row[c]); });
+    if (!monotonic(hdr) || span(hdr).lo <= 0 || !(likeTemps(hdr) || loadScore(hdr) >= 3)) continue;
+    for (var c0 = cols[0] - 1; c0 >= 0; c0--){
+      var side = [], vals = [], n = 0;
+      for (var r2 = r + 1; r2 < grid.length; r2++){
+        var rw = grid[r2], a = cellNum(rw[c0]);
+        if (a === null){ if (side.length && rw.some(function(x){ return x !== undefined && String(x).trim() !== ''; })) break; continue; }   // blank rows are skipped, text ends the block
+        if (side.indexOf(a) >= 0) break;                      // the same load again: a second table starts
+        side.push(a); vals.push(cols.map(function(c){ var v = cellNum(rw[c]); if (v !== null && v > 0){ n++; return v; } return null; }));
+      }
+      if (!side.length || span(side).lo <= 0) continue;
+      if (likeTemps(hdr) ? false : !likeTemps(side)) continue;     // one of the two axes must be temperatures
+      var head = String(row[c0] === undefined ? '' : row[c0]), m = {hdr:hdr, side:side, vals:vals, n:n, corner:head, score:n + (/%/.test(head) ? 0.5 : 0) + (side.some(function(v){ return v === 100; }) ? 0.25 : 0) - (cols[0] - c0) * 0.01};
+      if (!best || m.score > best.score) best = m;
     }
-    if (side.length < 1) continue;
-    return {hdr:hdr, side:side, vals:vals, corner:String(row[c0] === undefined ? '' : row[c0]), text:text};
   }
-  return null;
+  return best;
 }
-function applyMatrix(m, src){
-  function isLoad(a){ return a.some(function(v){ return Math.abs(v - 100) < 1e-6 || Math.abs(v - 1) < 1e-9; }) && a.every(function(v){ return v > 0 && v <= 120; }); }
-  var temps = m.hdr, loads = m.side, vals = m.vals, msg = [];
-  if (isLoad(m.hdr) && !isLoad(m.side)){        // loads across the top: transpose
-    temps = m.side; loads = m.hdr; vals = m.hdr.map(function(_, j){ return m.vals.map(function(r){ return r[j]; }); }); msg.push('loads were across the top, so the table was turned round');
-  }
-  if (loads.every(function(v){ return v <= 1.2; })){ loads = loads.map(function(v){ return v * 100; }); msg.push('loads read as fractions and converted to %'); }
-  var tu = temps.some(function(v){ return v > 50; }) ? 'F' : 'C';
-  var flat = []; vals.forEach(function(r){ r.forEach(function(v){ if (v !== null) flat.push(v); }); });
-  var basis = /kw\s*\/\s*tr|ikw/i.test(m.corner + ' ' + m.text) ? 'kwtr' : /\bkw\b/i.test(m.corner) ? 'kw' : flat.length && flat.every(function(v){ return v < 2; }) ? 'kwtr' : 'kw';
-  var cutT = temps.length > CH_MAXT, cutL = loads.length > CH_MAXL;
-  temps = temps.slice(0, CH_MAXT); loads = loads.slice(0, CH_MAXL);
-  $('chUnit').querySelector('select').value = tu;
-  chl = {basis:basis, temps:temps.map(function(t){ return frU('temp', tu, t); }), loads:loads,
-    kw:loads.map(function(_, i){ return temps.map(function(_, j){ var v = vals[i] ? vals[i][j] : null; return v !== null && v > 0 ? v : null; }); })};
-  if (cutT) msg.push('only the first ' + CH_MAXT + ' temperatures were kept'); if (cutL) msg.push('only the first ' + CH_MAXL + ' loads were kept');
-  $('chImpNote').textContent = 'Imported ' + loads.length + ' loads × ' + temps.length + ' temperatures from ' + src + ', read as ' + (basis === 'kwtr' ? 'kW/TR' : 'kW') + ' and °' + tu +
-    (msg.length ? ' (' + msg.join('; ') + ')' : '') + '. If the values are the other basis, change "Values in" above.';
-  drawChTable(); chChanged();
+function axes(){                  // the chosen block with loads down and temperatures across
+  var m = imp.found[imp.i].m;
+  return imp.dir === 'down' ? {temps:m.hdr, loads:m.side, vals:m.vals} : {temps:m.side, loads:m.hdr, vals:m.hdr.map(function(_, j){ return m.vals.map(function(r){ return r[j]; }); })};
 }
+function guessUnits(){
+  var x = axes(), q = span(x.loads), h = imp.found[imp.i].m.corner;
+  imp.tu = span(x.temps).hi > 50 ? 'F' : 'C';
+  imp.lu = q.hi <= 1.2 ? 'frac' : q.hi > 130 || (/\b(TR|tons?)\b/i.test(h) && !/%|kW/i.test(h)) ? 'tr' : 'pct';
+}
+function guessImport(){
+  var m = imp.found[imp.i].m, v = [];
+  m.vals.forEach(function(r){ r.forEach(function(x){ if (x !== null) v.push(x); }); });
+  var q = span(v);
+  imp.dir = loadScore(m.hdr) > loadScore(m.side) || !likeTemps(m.hdr) ? 'across' : 'down';
+  imp.basis = q.hi < 2 ? 'kwtr' : q.lo >= 2 && q.hi <= 20 ? 'cop' : 'kw';
+  guessUnits();
+}
+function readImport(){            // the block in table units, with what is wrong with it
+  var x = axes(), msg = [], stop = '', cap = S.cap;
+  var loads = x.loads.map(function(l){ return imp.lu === 'pct' ? l : imp.lu === 'frac' ? +(l * 100).toFixed(4) : cap === null ? null : +(l * 3.51685 / cap * 100).toFixed(2); });
+  if (imp.lu === 'tr' && cap === null) stop = 'Enter the cooling capacity above first: loads in TR are converted to % with it.';
+  else if (imp.lu === 'tr' && Math.abs(span(loads).hi - 100) > 2) msg.push('The largest load is ' + fmt(span(loads).hi, 0) + '% of the ' + fmtN(cap / 3.51685, 0) + ' TR capacity entered above. Check the capacity.');
+  if (x.temps.length > CH_MAXT) msg.push('Only the first ' + CH_MAXT + ' temperatures will be kept.');
+  if (loads.length > CH_MAXL) msg.push('Only the first ' + CH_MAXL + ' loads will be kept.');
+  var temps = x.temps.slice(0, CH_MAXT), vals = x.vals.slice(0, CH_MAXL).map(function(r){ return r.slice(0, CH_MAXT); }), miss = 0, lo = Infinity, hi = 0;
+  loads = loads.slice(0, CH_MAXL);
+  vals.forEach(function(r, i){ r.forEach(function(v){
+    if (v === null){ miss++; return; }
+    var cop = imp.basis === 'cop' ? v : imp.basis === 'kwtr' ? 3.51685 / v : cap === null || loads[i] === null ? NaN : cap * loads[i] / 100 / v;
+    if (isFinite(cop)){ lo = Math.min(lo, cop); hi = Math.max(hi, cop); }
+  }); });
+  if (temps.length < 3) msg.push('At least 3 temperatures are needed for a result.');
+  if (miss) msg.push(miss + (miss === 1 ? ' value is' : ' values are') + ' blank.' + (imp.found[imp.i].empty ? ' The sheet has formulas with no saved results: open it in Excel, save it, and import it again.' : ''));
+  if (hi) msg.push('COP works out at ' + fmt(lo, 1) + ' to ' + fmt(hi, 1) + '.' + (lo < 2 || hi > 20 ? ' That is outside 2 to 20, so there will be no result. Check the basis and the capacity.' : ''));
+  else msg.push('Enter the cooling capacity to check the COP.');
+  return {temps:temps, loads:loads, vals:vals, msg:msg, stop:stop};
+}
+function drawPreview(){
+  function sel(k, label, o){ return '<label>' + label + '<select data-imp="' + k + '">' + o.map(function(x){ return '<option value="' + x[0] + '"' + (String(imp[k]) === String(x[0]) ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select></label>'; }
+  var r = readImport(), tl = U.temp[imp.tu].l, had = chl.kw.some(function(k){ return k.some(function(v){ return v !== null; }); });
+  $('chPrev').innerHTML = '<b>Check before importing: ' + esc(imp.file) + '</b><div class="opts">' +
+    (imp.found.length > 1 ? sel('i', 'Sheet', imp.found.map(function(x, i){ return [i, x.name]; })) : '') +
+    sel('basis', 'Values are', [['kw','kW'], ['kwtr','kW/TR'], ['cop','COP']]) + sel('tu', 'Temperatures in', [['C','°C'], ['F','°F']]) +
+    sel('lu', 'Loads in', [['pct','%'], ['frac','Fraction (1 = 100%)'], ['tr','TR']]) + sel('dir', 'Loads run', [['down','Down the side'], ['across','Across the top']]) + '</div>' +
+    '<div class="tbl-wrap"><table><thead><tr><th>Load</th>' + r.temps.map(function(t){ return '<th>' + +t.toFixed(2) + ' ' + tl + '</th>'; }).join('') + '</tr></thead><tbody>' +
+    r.vals.map(function(v, i){ return '<tr><td>' + (r.loads[i] === null ? '—' : +r.loads[i].toFixed(1) + '%') + '</td>' + v.map(function(x){ return '<td>' + (x === null ? '—' : +x.toFixed(4)) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>' +
+    '<div class="note">' + esc((r.stop ? r.stop + ' ' : '') + r.msg.join(' ')) + '</div>' +
+    '<div class="tools" style="margin-top:12px"><button type="button" class="btn2" data-act="use"' + (r.stop ? ' disabled' : '') + '>' + (had ? 'Replace the table' : 'Use this table') + '</button><button type="button" class="btn2" data-act="cancel">Cancel</button></div>';
+  $('chPrev').hidden = false;
+}
+var CH_TPL = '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';
 
 function pchip(x, y, v){        // shape-preserving cubic (Fritsch-Carlson / Butland), x ascending
   var n = x.length, h = [], d = [], m = [], i;
@@ -1897,9 +1995,10 @@ function pchip(x, y, v){        // shape-preserving cubic (Fritsch-Carlson / But
   var t = (v - x[i]) / h[i], t2 = t * t, t3 = t2 * t;
   return y[i] * (2 * t3 - 3 * t2 + 1) + h[i] * m[i] * (t3 - 2 * t2 + t) + y[i + 1] * (3 * t2 - 2 * t3) + h[i] * m[i + 1] * (t3 - t2);
 }
-function chKW(v, l){            // table value -> kW (kW/TR needs the capacity)
-  if (v === null || chl.basis !== 'kwtr') return v;
-  return S.cap === null || l === null ? null : v * l / 100 * S.cap / 3.51685;
+function chKW(v, l){            // table value -> kW (kW/TR and COP need the capacity)
+  if (v === null || chl.basis === 'kw') return v;
+  if (S.cap === null || l === null) return null;
+  return chl.basis === 'cop' ? S.cap * l / 100 / v : v * l / 100 * S.cap / 3.51685;
 }
 function chRows(){              // usable rows: a load and at least 3 temperatures with kW
   return chl.loads.map(function(l, i){
@@ -1937,13 +2036,20 @@ function plantSweep(md, wbt, load, step){
   }
   return {pts:out, best:best, cold:out.every(function(x){ return x.side < 0; }), hot:out[0].side > 0};
 }
+function tableLimit(sw, md){      // is the best point held by the edge of the table, not by a true minimum?
+  var i = sw.pts.indexOf(sw.best), slower = sw.pts[i + 1], faster = sw.pts[i - 1];
+  if (slower && slower.side > 0) return 1;                                                        // slower fan leaves the warm side
+  if (faster && faster.side < 0 && (S.cwtMin === null || S.cwtMin < md.lo - 1e-6)) return -1;     // faster fan leaves the cold side
+  return 0;
+}
 function updatePlant(){
+  if (imp && !$('chPrev').contains(document.activeElement)) drawPreview();     // capacity may have changed
   clearTimeout(plantTimer); plantRes = null;
   var tu = outs['p-cwt'].sel.value, tl = U.temp[tu].l, rows = chRows(), warn = [], need = [];
   function T(v){ return fmt(toU('temp', tu, v), 1) + ' ' + tl; }
   if (dup(chl.temps)) warn.push('Two columns have the same temperature.');
   if (dup(chl.loads)) warn.push('Two rows have the same load.');
-  var clash = warn.length > 0, noCap = chl.basis === 'kwtr' && S.cap === null;
+  var clash = warn.length > 0, noCap = chl.basis !== 'kw' && S.cap === null, badCop = false;
   rows.forEach(function(q, i){
     if (noCap) return;
     if (!q.any) return;
@@ -1951,7 +2057,7 @@ function updatePlant(){
     if (q.l === null) warn.push(nm + ' has no load.');
     if (q.x.length < 3) warn.push(nm + ' needs at least 3 temperatures with kW, so it is not used.');
     if (q.y.some(function(v, k){ return k && v < q.y[k - 1]; })) warn.push(nm + ': kW falls as the condenser water warms. Check the entries.');
-    if (S.cap !== null && q.l !== null && q.y.some(function(v){ var cop = S.cap * q.l / 100 / v; return cop < 2 || cop > 20; })) warn.push(nm + ': the ' + (chl.basis === 'kwtr' ? 'kW/TR' : 'kW') + ' gives a COP outside 2 to 20. Check the capacity, its unit and whether the table is in kW or kW/TR.');
+    if (S.cap !== null && q.l !== null && q.y.some(function(v){ var cop = S.cap * q.l / 100 / v; return cop < 2 || cop > 20; })){ badCop = true; warn.push(nm + ': COP is outside 2 to 20.'); }
   });
   var md = clash ? null : chModel(S.chLoad);
   if (S.cap !== null && !clash && shared.feasible){
@@ -1962,13 +2068,14 @@ function updatePlant(){
     }
   }
   $('chNote').textContent = warn.join(' ');
-  if (S.cap === null) need.push('the cooling capacity' + (chl.basis === 'kwtr' ? ' (the kW/TR table is converted with it)' : ''));
+  if (S.cap === null) need.push('the cooling capacity' + (chl.basis !== 'kw' ? ' (the ' + BASIS[chl.basis] + ' table is converted with it)' : ''));
   if (S.fanP === null) need.push('the design fan shaft power');
   if (!noCap && !rows.some(function(q){ return q.l !== null && q.x.length >= 3; })) need.push('the chiller table (at least one load with 3 temperatures)');
   var msgT = '', sw = null;
   if (!shared.feasible) msgT = 'The Merkel tab duty is infeasible. Fix it there first.';
   else if (need.length) msgT = 'To get a result, enter ' + need.join(', ') + '.';
   else if (clash) msgT = 'Fix the repeated load or temperature in the table.';
+  else if (badCop) msgT = 'No result: part of the chiller table works out at a COP outside 2 to 20. Check the capacity, its unit, and whether the values are kW, kW/TR or COP.';
   else if (!md) msgT = 'The table does not cover ' + fmt(S.chLoad, 0) + '% load. The dashboard does not extrapolate chiller data.';
   else {
     md.floor = Math.max(md.lo, S.cwtMin === null ? -99 : S.cwtMin);
@@ -1984,9 +2091,11 @@ function updatePlant(){
   var near = sw.pts.filter(function(x){ return x.tot <= b.tot * 1.01; }), n0 = near[near.length - 1].s, n1 = near[0].s;
   setOut('p-cwt', b.T); $('p-spd').textContent = fmt(b.s, 0); $('p-ch').textContent = fmt(b.kw, 1); $('p-fan').textContent = fmt(b.fan, 1); $('p-tot').textContent = fmt(b.tot, 1);
   $('p-tr').textContent = fmt(b.tot / tr, 3) + ' kW/TR at ' + fmtN(tr, 0) + ' TR cooling';
+  var lim = tableLimit(sw, md);
+  $('p-limit').textContent = lim > 0 ? 'Limited by the table, so this is not the true optimum. A slower fan needs water warmer than ' + T(md.hi) + ', the warmest column. Add warmer columns from the selection run.'
+    : lim < 0 ? 'Limited by the table, so this is not the true optimum. A faster fan needs water colder than ' + T(md.lo) + ', the coldest column. Add colder columns, or enter the minimum condenser water if that is the chiller limit.' : '';
   $('p-sub').textContent = (isFinite(full.tot) ? (b.s > 99.5 ? 'Full fan speed is the best point here.' : 'Saves ' + fmt(full.tot - b.tot, 1) + ' kW against full fan speed (' + fmt(full.tot, 1) + ' kW with ' + T(full.T) + ' water).')
       : 'Full fan speed would give ' + T(full.T) + ' water, colder than the ' + T(md.floor) + ' limit.') + ' Within 1% of the minimum from ' + fmt(n0, 0) + '% to ' + fmt(n1, 0) + '% speed.' +
-    (b.T > md.hi - 0.2 ? ' The best point is at the warmest temperature in the table, so a warmer one may be better still. Add a warmer column.' : '') +
     (b.s <= S.spdMin + 0.5 ? ' The best point is at the minimum fan speed.' : '') +
     (S.lg / (b.s / 100) > 1.5 * S.lg ? ' L/G there is more than 1.5 times design, so the predicted water temperature is indicative.' : '');
   legend('pl-legend', [{color:'water', label:'Chiller plus fan'}, {color:'clay', dash:true, label:'Chiller only'}, {dot:true, color:'ink', label:'Lowest total'}]);
@@ -1998,11 +2107,13 @@ function updatePlant(){
     return '<tr' + (x === b ? ' class="hl"' : '') + '><td>' + fmt(x.s, 0) + '%</td><td>' + fmt(toU('temp', tu, x.T), 1) + '</td><td>' + (x.side ? (x.side < 0 ? 'too cold' : 'too warm') : fmt(x.kw, 1)) + '</td><td>' + fmt(x.fan, 1) + '</td><td>' + fmt(x.tot, 1) + '</td></tr>'; }).join('');
   var wl = []; for (var w = S.wbtNow; w >= 5 && wl.length < 6; w -= 3) wl.push(w);
   $('pw-head').innerHTML = '<tr><th>WBT (' + tl + ')</th><th>Water (' + tl + ')</th><th>Fan speed</th><th>Total kW</th></tr>';
+  var starred = false;
   $('pw-body').innerHTML = wl.map(function(v, i){
-    var z = i ? plantSweep(md, v, S.chLoad, 2) : sw, g = z.best;
-    return '<tr' + (i ? '' : ' class="hl"') + '><td>' + fmt(toU('temp', tu, v), 1) + '</td>' + (g ? '<td>' + fmt(toU('temp', tu, g.T), 1) + '</td><td>' + fmt(g.s, 0) + '%</td><td>' + fmt(g.tot, 1) + '</td>'
+    var z = i ? plantSweep(md, v, S.chLoad, 1) : sw, g = z.best, st = g && tableLimit(z, md) ? ' *' : ''; if (st) starred = true;
+    return '<tr' + (i ? '' : ' class="hl"') + '><td>' + fmt(toU('temp', tu, v), 1) + '</td>' + (g ? '<td>' + fmt(toU('temp', tu, g.T), 1) + '</td><td>' + fmt(g.s, 0) + '%' + st + '</td><td>' + fmt(g.tot, 1) + '</td>'
       : '<td colspan="3">' + (z.cold ? 'too cold even at minimum speed' : 'outside the table') + '</td>') + '</tr>'; }).join('');
-  plantRes = {b:b, full:full, tr:tr, wbt:S.wbtNow, load:S.chLoad};
+  $('pw-foot').textContent = starred ? '* Limited by the edge of the chiller table, not a true optimum.' : '';
+  plantRes = {b:b, full:full, tr:tr, wbt:S.wbtNow, load:S.chLoad, lim:lim};
 }
 
 function update(){
@@ -2101,7 +2212,7 @@ function restore(d){
     var good = def && def.opt && v === null ? true : ENUMS[k] ? ENUMS[k].indexOf(v) >= 0 : typeof v === 'number' && isFinite(v) && (def ? v >= def.min - 1e-9 && v <= def.max + 1e-9 : v > 0);
     S[k] = good ? v : DEFAULTS[k];
   });
-  bad = {}; chl = cleanChl(d && d.chl); $('chImpNote').textContent = ''; $('fanTwNote').textContent = '';
+  bad = {}; chl = cleanChl(d && d.chl); impReset(); $('fanTwNote').textContent = '';
   if (d && d.units) unitSelects().forEach(function(x){
     var v = d.units[x.k];
     if (typeof v === 'string' && Array.prototype.some.call(x.s.options, function(o){ return o.value === v; })) x.s.value = v;
@@ -2194,6 +2305,7 @@ function buildReport(){
     var pr = plantRes;
     h += '<h3>Lowest chiller plus fan power at ' + fmt(pr.load, 0) + '% chiller load</h3>' + tbl([tC('Wet-bulb', pr.wbt), tC('Condenser water', pr.b.T),
       row('Fan speed', fmt(pr.b.s, 0) + '%', 'same'), row('Chiller + fan input', fmt(pr.b.kw, 1) + ' + ' + fmt(pr.b.fan, 1) + ' = ' + fmt(pr.b.tot, 1) + ' kW', fmt(pr.b.tot / pr.tr, 3) + ' kW/TR')]);
+    if (pr.lim) h += '<p>This point is limited by the edge of the chiller table, so it is not a true optimum.</p>';
   }
   var n = [];
   if (!feas) n.push('The duty is infeasible: the air line crosses saturation. Widen the approach or cut the range.');

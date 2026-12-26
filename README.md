@@ -11,7 +11,7 @@ Live version: https://ganapathysrene-dev.github.io/Cooling-Tower-/
 - **Tower selection tab:** suggests a Bell Cooling Towers BCTI model (CTI series, data sheet BCTI05, Nov 2025) for the duty on the Merkel tab. Each model's fill characteristic is back-calculated from its catalogue rating at 100/90/83 °F; the tab shows the predicted cold water temperature and margin for every model near the duty, the full catalogue data for the suggested model, and a CSV export. Only models at 50 to 120% of rated flow are offered (this dashboard's own limit), the pick is repeated across ASHRAE's fill exponent range, and duties outside CTI certification limits are flagged. Confirm the choice with Bell's certified selection.
 - **Water balance tab:** evaporation from a psychrometric mass and energy balance (entering dry-bulb and wet-bulb, saturated leaving air), drift as a percentage of circulating flow, blowdown = evaporation ÷ (cycles − 1) − drift, and total make-up. The reference Excel sheet's fixed 80% evaporation is shown for comparison.
 - **Fan laws tab:** airflow, fan power and cold water temperature against fan speed, at any wet-bulb, heat load and water flow.
-- **Chiller + fan tab:** the fan speed and condenser water temperature with the lowest chiller plus fan input. It uses the chiller kW table entered for each project (load against entering condenser water temperature) and gives no result without one. It never extrapolates the table or goes below the minimum condenser water temperature entered.
+- **Chiller + fan tab:** the fan speed and condenser water temperature with the lowest chiller plus fan input. It uses the chiller table entered for each project (load against entering condenser water temperature, in kW, kW/TR or COP) and gives no result without one, or when the table works out at a COP outside 2 to 20. The table can be typed, pasted, or imported from .xlsx or .csv: a preview shows the basis, units and orientation to confirm, and the import can be undone. A blank Excel template can be downloaded from the tab. A best point held by the edge of the table is flagged. It never extrapolates the table or goes below the minimum condenser water temperature entered.
 - **Glossary tab:** definitions of every term. The same entries open in place from the i button beside each field.
 
 ## Using it
@@ -42,7 +42,7 @@ Results are estimates for study and preliminary sizing, not certified selections
 
 ## Publishing an update
 
-Replace `index.html`, then change `CACHE_VERSION` in `sw.js` (for example from `cooling-tower-v15` to `cooling-tower-v16`) and the version line in the page footer. Without that change, phones that already installed the app keep showing the old copy.
+Replace `index.html`, then change `CACHE_VERSION` in `sw.js` (for example from `cooling-tower-v17` to `cooling-tower-v18`) and the version line in the page footer. Without that change, phones that already installed the app keep showing the old copy.
 
 ## Author
 
