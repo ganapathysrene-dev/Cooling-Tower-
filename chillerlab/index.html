@@ -2608,7 +2608,7 @@ td:has(>.cellHelp)>input{vertical-align:middle}
     const links = pages.map(([a, icon, label]) => nav("page:" + a, icon, label, a === "scenarios" ? state.scenarios.length : a === "validation" ? r.errors.length : "", active === a, a === "validation"));
     $("#side").innerHTML = `<div class="brand">${logo}<span>Chiller<span>Lab</span></span><span class="mobile">${iconBtn("menu", "close", "Close navigation")}</span></div>
  <nav><div class="nav-label">Workspace</div>${links.slice(0, 4).join("") + links.at(-1)}<div class="nav-label">Engineering</div>${links.slice(4, -1).join("")}</nav>
- <div class="bottom">${nav("data", "database", "Data & backups")}${nav("guide", "book", "Calculation guide")}<div class="user"><div class="avatar">CL</div><div><b>ChillerLab</b><small>Version 2.0 · offline</small></div></div></div>`;
+ <div class="bottom">${nav("data", "database", "Data & backups")}${nav("guide", "book", "Calculation guide")}<div class="user"><div class="avatar">CL</div><div><b>ChillerLab</b><small>Version 2.1 · offline</small></div></div></div>`;
     $("#bar").innerHTML = `<div class="mobile">${iconBtn("menu", "menu", "Open navigation")}</div><button class="project" data-do="projectMenu" aria-label="Project settings">${ico("project", 21)}<span class="truncate">${esc(p.name)}</span>${ico("chevron", 16)}</button><div class="topactions"><button class="saved" data-do="data">${ico(stored ? "save" : "alert", 17)}${stored ? "Saved locally" : "Not saved"}</button>${btn("export", "Export" + ico("chevron", 14), "report")}${btn("new", '<span class="hidden-sm">New scenario</span>', "plus", "primary compact-add", 'aria-label="New scenario"')}</div>`;
     let se = $("#storageError");
     se.hidden = stored;
@@ -3600,7 +3600,7 @@ td:has(>.cellHelp)>input{vertical-align:middle}
     if (fresh) z = { ...z, qty: 1, tr: Math.min(1e4, p.load), stage: 95, spare: 0 };
     const body = `<div class="stack">
  ${fresh && replacing ? '<label class="check"><input type="checkbox" required>Replace the current saved project with this study when I create the scenario.</label>' : ""}
- ${fresh && p.demand ? number("q" + id, "Incremental monthly demand · " + p.demandUnit, "") : ""}
+ ${fresh && p.demand && p.demandBasis !== "peak" ? number("q" + id, "Incremental monthly demand · " + p.demandUnit, "") : ""}
  ${field("name", "Scenario name", fresh ? "" : z.name, 44)}
  <div class="group">
  ${select("mode", "Control strategy", [["equal", "Equal loading"], ["optimal", "Minimum plant kW"]], fresh ? "optimal" : modeOf(z))}
@@ -3665,7 +3665,7 @@ td:has(>.cellHelp)>input{vertical-align:middle}
       const sizedFor = fresh ? p.towerBasis?.on && p.weatherCity : obj.tower?.kind === "merkel" && obj.tower.city && Math.abs(wetDuty(obj) - wetDuty(z)) > 1e-6 && obj.tower.city;
       if (sizedFor && wcPlant(obj)) obj.tower = cityTower(obj, sizedFor, fresh ? p.towerBasis : { level: obj.tower.cityLevel });
       if (fresh) {
-        obj.demand = p.demand ? +v["q" + id] : 0;
+        obj.demand = p.demand && p.demandBasis !== "peak" ? +v["q" + id] : 0;
         obj.sources = {};
         obj.note = "";
         obj.reviewer = "";
