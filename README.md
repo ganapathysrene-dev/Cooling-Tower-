@@ -40,6 +40,10 @@ Results are estimates for study and preliminary sizing, not certified selections
 - `manifest.webmanifest`: name, colours and icon for adding to the home screen
 - `sw.js`: service worker that caches the page for offline use
 
+## ChillerLab
+
+`chillerlab/` holds ChillerLab 2.0, a chiller plant energy tool with this dashboard built in. It predicts annual kWh, peak kW, water and cost for several cases side by side. See `chillerlab/README.md`.
+
 ## Publishing an update
 
 Replace `index.html`, then change `CACHE_VERSION` in `sw.js` (for example from `cooling-tower-v17` to `cooling-tower-v18`) and the version line in the page footer. Without that change, phones that already installed the app keep showing the old copy.

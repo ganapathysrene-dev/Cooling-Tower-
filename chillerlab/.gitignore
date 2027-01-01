@@ -1,0 +1,5 @@
+shots/
+android/out/
+*.jks
+password.txt
+*.idsig
