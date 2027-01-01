@@ -42,7 +42,7 @@ Results are estimates for study and preliminary sizing, not certified selections
 
 ## ChillerLab
 
-`chillerlab/` holds ChillerLab 2.0, a chiller plant energy tool with this dashboard built in. It predicts annual kWh, peak kW, water and cost for several cases side by side. See `chillerlab/README.md`.
+`chillerlab/` holds ChillerLab 2.1, a chiller plant energy tool with this dashboard built in. It predicts annual kWh, peak kW, water and cost for several cases side by side. See `chillerlab/README.md`.
 
 ## Publishing an update
 

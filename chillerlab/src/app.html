@@ -569,7 +569,7 @@ td:has(>.cellHelp)>input{vertical-align:middle}
   // src/tower-transfer.mjs
   function dashboardDraft(s2, d2) {
     if (!d2 || !["wb", "ap", "range", "lg", "exp", "alt", "flow", "minFan", "coc", "drift", "k"].every((k) => Number.isFinite(d2[k])) || d2.k <= 0 || d2.flow <= 0) throw Error("The dashboard design is incomplete or infeasible.");
-    const old = s2.tower || defaults(s2), t = { ...old, kind: "merkel" };
+    const old = s2.tower || defaults(s2), t = { ...old, kind: "merkel", city: "" };
     for (const k of ["wb", "ap", "range", "lg", "exp", "alt", "minFan", "coc", "drift"]) t[k] = d2[k];
     if (d2.floor !== null) {
       if (!Number.isFinite(d2.floor)) throw Error("Invalid minimum condenser water temperature.");
@@ -590,7 +590,7 @@ td:has(>.cellHelp)>input{vertical-align:middle}
     const t = s2.tower;
     if (!t) throw Error("Enter tower settings before loading a scenario.");
     if (t.kind !== "merkel") throw Error("Only a Merkel design point can be loaded; OEM maps and simple approach are not equivalent.");
-    return { twb: t.wb, tdb: Math.max(t.wb, 32), app: t.ap, rng: t.range, lg: t.lg, m: t.exp, alt: t.alt ?? 0, flow: t.cells * t.cellFlow, cyc: t.coc, drift: t.drift, fanP: t.fan > 0 ? t.fan * t.cells / 0.7457 : null, effM: 100, spdMin: t.minFan, cwtMin: t.floor };
+    return { twb: t.wb, tdb: Math.max(t.wb, t.city && cityDesign(t.city)?.db[t.cityLevel] || 32), app: t.ap, rng: t.range, lg: t.lg, m: t.exp, alt: t.alt ?? 0, flow: t.cells * t.cellFlow, cyc: t.coc, drift: t.drift, fanP: t.fan > 0 ? t.fan * t.cells / 0.7457 : null, effM: 100, spdMin: t.minFan, cwtMin: t.floor };
   }
   // Chiller table for the dashboard's Chiller + fan tab. Only one chiller group can be represented there.
   function dashboardChiller(s2) {
@@ -1462,6 +1462,57 @@ td:has(>.cellHelp)>input{vertical-align:middle}
     }
     return rows;
   }
+  // Tower design weather for a station: ASHRAE WB/MCDB where the station has a record, otherwise the same exceedance hours counted in its weather year.
+  var designHours = [["0.4%", 35], ["1%", 88], ["2%", 175]];
+  var designCache = /* @__PURE__ */ new Map();
+  function cityDesign(id) {
+    const st = stationFor(id);
+    if (!st) return null;
+    if (!designCache.has(id)) {
+      let wb = st.design?.wb, db = st.design?.mcdb;
+      if (!st.design) {
+        const rows = cityProfile(id, Array(12).fill(0)).map((v) => [v[3], v[4]]), sorted = rows.map((v) => v[1]).sort((a, b) => b - a);
+        wb = designHours.map(([, n]) => sorted[n]);
+        db = wb.map((w) => {
+          const near = rows.filter((v) => Math.abs(v[1] - w) <= 0.25);
+          return +(near.reduce((a, v) => a + v[0], 0) / near.length).toFixed(1);
+        });
+      }
+      designCache.set(id, { wb, db, ashrae: !!st.design });
+    }
+    return { ...designCache.get(id), st };
+  }
+  var cityBasis = (ds, level) => designHours[level][0] + (ds.ashrae ? " ASHRAE 2025 design wet bulb" : " wet bulb counted from the weather year (no ASHRAE record)");
+  var wetDuty = (s2) => groups(s2).reduce((n, g, i) => n + (g.cool === "Water" ? g.tr * (g.qty - Number(!!s2.spare && i === (s2.reserve || 0))) : 0), 0);
+  // Sizes a Merkel tower for the city: design air from the station, flow from the duty chillers, range from their heat rejection at the design ECWT.
+  // OEM maps describe a real tower, so they are left alone.
+  function cityTower(s2, id, { level = 0, ap } = {}) {
+    const ds = cityDesign(id);
+    if (!ds || !wcPlant(s2)) return null;
+    if (s2.tower?.kind === "oem") return null;
+    const old = s2.tower || { ...defaults(s2), floor: ecwtFloor(s2) }, t = { ...old, kind: "merkel", wb: ds.wb[level], alt: ds.st.elevation, ap: ap ?? old.ap };
+    const ecwt = Math.max(t.floor, t.wb + t.ap), duty = wetDuty(s2) || groups(s2).reduce((n, g) => n + (g.cool === "Water" ? g.tr * g.qty : 0), 0);
+    let heat = 0, all = 0;
+    for (const g of groups(s2)) if (g.cool === "Water") {
+      const grid2 = g.matrix?.grid, at = grid2 ? Math.min(grid2.at(-1).t, Math.max(grid2[0].t, ecwt)) : ecwt, rate = performance({ ...g, loss: 0, kwAdj: s2.kwAdj }, at)?.at(100);
+      heat += g.tr * g.qty * (3.51685 + (rate > 0 ? rate : 0.65));
+      all += g.tr * g.qty;
+    }
+    const flow = t.flowTR * duty;
+    t.range = +(heat / all / (cp * t.flowTR)).toFixed(2);
+    t.cellFlow = +(flow / t.cells).toFixed(3);
+    t.fan = +(old.cellFlow > 0 ? old.fan * t.cellFlow / old.cellFlow : old.fan).toFixed(3);
+    while (!Number.isFinite(merkel(t.wb, t.ap, t.range, t.lg, t.alt)) && t.lg > 0.35) t.lg = +(t.lg - 0.05).toFixed(2);
+    return validateTower({ ...t, city: id, cityLevel: level });
+  }
+  // Chiller capacity and the temperature it was rated at, against the condenser water this tower will send at design weather.
+  function cityChillers(s2, t) {
+    const ecwt = Math.max(t.floor, t.wb + t.ap), rows = groups(s2).filter((g) => g.cool === "Water").map((g) => ({ g, v: performance({ ...g, loss: s2.loss, kwAdj: s2.kwAdj }, ecwt) }));
+    const out = [], off = rows.filter((x) => !x.v || x.v.at(100) == null), hot = rows.filter((x) => x.v && !x.g.matrix && ecwt > x.g.temp + 0.05);
+    if (off.length) out.push("The performance map of " + off.length + " chiller group" + (off.length > 1 ? "s does" : " does") + " not cover " + ecwt.toFixed(1) + " °C condenser water at full load. Ask the chiller supplier for that point.");
+    if (hot.length) out.push("Chillers are rated at " + [...new Set(hot.map((x) => x.g.temp))].join(" / ") + " °C condenser water, but this tower supplies " + ecwt.toFixed(1) + " °C at design. Capacity falls by up to " + Math.max(...hot.map((x) => 100 - x.v.cap / (1 - s2.loss / 100) / x.g.tr * 100)).toFixed(1) + "%. Get the chiller selection at " + ecwt.toFixed(1) + " °C, or ask for a closer approach.");
+    return out;
+  }
   var span = (base, from, to, v) => base.map((x, i) => i >= from && i < to ? v : x);
   var even = (v) => Array(24).fill(v);
   // Relative occupancy by hour for weekday, Saturday and Sunday. sens = load change per kelvin of dry bulb from the month's mean.
@@ -1616,6 +1667,11 @@ td:has(>.cellHelp)>input{vertical-align:middle}
 
   // src/help.mjs
   var tips = {
+    tcity: ["Tower city", "Fills design wet bulb, altitude, range, water flow and fan kW for the chosen city. Change any value afterwards.", "Chennai sets 29.2°C wet bulb. With 3.5 K approach the tower supplies 32.7°C."],
+    towerLevel: ["Design wet bulb basis", "Share of the year the wet bulb is higher than the design value. 0.4% is 35 hours, 1% is 88 hours and 2% is 175 hours.", "Chennai is 29.2°C at 0.4% and 28.3°C at 2%."],
+    towerAp: ["Design approach", "Cold water temperature minus design wet bulb. A closer approach needs a larger tower.", "29.2°C wet bulb plus 3.5 K gives 32.7°C condenser water."],
+    sizeTower: ["Size towers for this city", "Replaces the tower design point in every water-cooled scenario. Manufacturer tower maps are kept. Untick this for an existing tower.", "Chennai to Bengaluru moves the design wet bulb from 29.2°C to 23.7°C."],
+    size: ["Tower for this city", "Resize gives each city a tower that meets its own design wet bulb. Keep moves the same tower to the new weather.", "Use Keep to see how an existing tower behaves in another climate."],
     ecwtMin: ["Minimum ECWT", "Lowest condenser water temperature sent to the chiller. Used by the simple approach model; the shared tower has its own limit.", "With 15°C wet bulb and 3.5 K approach the tower could give 18.5°C. A 20°C limit holds the chiller at 20°C."],
     chwMode: ["Chilled-water pumping", "Constant adds the pump kW for every running chiller. Variable speed follows plant load: a fixed share plus a share that varies with flow cubed, down to 40% flow.", "Use variable speed for variable primary flow or variable secondary pumping."],
     chwFixed: ["Fixed share of CHW pump kW", "Part of the design pump input that does not fall with flow, mainly differential pressure setpoint and motor losses.", "With 30% fixed, half flow draws 30% + 70% × 0.5³ = 38.75% of design kW."],
@@ -2640,14 +2696,14 @@ td:has(>.cellHelp)>input{vertical-align:middle}
     return title("Scenarios", "Each option uses the same design duty, load profile and site rates.", btn("page:compare", "Compare options", "compare")) + '<div class="cards">' + results.map(({ s: z, a, errors, valid, eff, out }) => `<article class="card pad sc-card ${z === s ? "selected" : ""}"><div class="row"><h2>${esc(z.name)}</h2>${z === s ? chip("Active") : ""}</div><div class="row"><span class="metric">${config(z)}</span>${chip("N+" + z.spare, "neutral")}</div><div class="sub">${desc(z)}</div>${list([["Controls", modeName(z)], ["One unit offline", tr(out.remaining)], ["Plant efficiency", valid ? fmt(eff, 3) + " kW/TR" : "—"], ["Annual cost", valid ? money(a.cost) : "—"]])}<div>${errors.length ? chip(errors.length + " open check" + (errors.length > 1 ? "s" : ""), "amber") : chip("Checks passed")}</div><div class="row actions">${btn("choose:" + z.id, "Open", "", "primary small")}<div class="inline">${iconBtn("edit:" + z.id, "edit", "Edit scenario")}${iconBtn("copy:" + z.id, "duplicate", "Duplicate scenario")}${state.scenarios.length > 1 ? iconBtn("remove:" + z.id, "delete", "Delete scenario") : ""}</div></div></article>`).join("") + "</div>";
   }
   // Annual cases: one scenario plus a few overrides, each run over a full year.
-  var caseDefaults = { city: "", building: "", shape: "", duty: null, mode: "", tower: "", chw: "", kwAdj: 0, tariff: null, extra: 0 };
+  var caseDefaults = { city: "", size: "city", building: "", shape: "", duty: null, mode: "", tower: "", chw: "", kwAdj: 0, tariff: null, extra: 0 };
   var caseWords = { mode: { equal: "equal loading", optimal: "minimum-kW sequencing" }, tower: { fixed: "tower fans and flow at 100%", auto: "automatic tower fan and flow" }, chw: { const: "constant CHW pumping", vfd: "variable-speed CHW pumping" } };
   function cleanCases(rows, ids) {
     const fin = (v, lo, hi, other) => Number.isFinite(v) && v >= lo && v <= hi ? v : other, pick = (v, set) => set.includes(v) ? v : "";
     const seen = /* @__PURE__ */ new Set();
     return (Array.isArray(rows) ? rows : []).slice(0, 24).filter((c) => c && ids.has(c.scenario) && Number.isSafeInteger(c.id) && !seen.has(c.id) && seen.add(c.id)).map((c) => ({
       id: c.id, scenario: c.scenario, name: String(c.name || "Case").slice(0, 60),
-      city: stationFor(c.city) ? c.city : "", building: profileTemplate(c.building) ? c.building : "", shape: pick(c.shape, Object.keys(loadShapes)),
+      city: stationFor(c.city) ? c.city : "", size: pick(c.size, ["city"]), building: profileTemplate(c.building) ? c.building : "", shape: pick(c.shape, Object.keys(loadShapes)),
       duty: fin(c.duty, 1, 1e6, null), mode: pick(c.mode, ["equal", "optimal"]), tower: pick(c.tower, ["fixed", "auto"]), chw: pick(c.chw, ["const", "vfd"]),
       kwAdj: fin(c.kwAdj, -30, 50, 0), tariff: fin(c.tariff, 0, 1e4, null), extra: fin(c.extra, 0, 1e6, 0)
     }));
@@ -2674,7 +2730,7 @@ td:has(>.cellHelp)>input{vertical-align:middle}
       const t = dynamic(z) ? { ...z.tower } : { ...defaults(z), kind: "merkel", floor: ecwtFloor(z), alt: stationFor(p.weatherCity)?.elevation ?? 0 };
       z.tower = c.tower === "fixed" ? { ...t, control: "fixed", minFan: 100, minFlow: 100 } : { ...t, control: "auto" };
     }
-    if (st && z.tower) z.tower = { ...z.tower, alt: st.elevation };
+    if (st && z.tower) z.tower = c.size === "city" && dynamic(z) && cityTower(z, st.wmo, { level: z.tower.cityLevel ?? p.towerBasis?.level ?? 0 }) || { ...z.tower, alt: st.elevation };
     const building = profileTemplate(c.building);
     if (st || building || c.shape) {
       const monthly = building ? building.loads : monthlyProfile(p.profile).map((v) => v[2]);
@@ -2693,6 +2749,8 @@ td:has(>.cellHelp)>input{vertical-align:middle}
   function caseChanges(c) {
     const out = [], st = stationFor(c.city), b = profileTemplate(c.building);
     if (st) out.push(st.city + " weather");
+    const from = state.scenarios.find((z) => z.id === c.scenario);
+    if (st && from && wcPlant(from) && from.tower?.kind !== "oem" && (dynamic(from) || c.tower)) out.push(c.size === "city" ? "tower sized for " + st.city : "same tower as the scenario");
     if (b) out.push(b.name + " load");
     if (c.shape) out.push("load shape: " + loadShapes[c.shape].name);
     if (c.duty) out.push(tr(c.duty) + " duty");
@@ -2705,7 +2763,7 @@ td:has(>.cellHelp)>input{vertical-align:middle}
   var caseCache = /* @__PURE__ */ new Map();
   var caseRun = 0;
   function caseResult(c) {
-    const base = JSON.stringify([c.scenario, c.city, c.building, c.shape, c.duty, c.mode, c.tower, c.chw, c.kwAdj, c.tariff]) + JSON.stringify(state.scenarios.find((z) => z.id === c.scenario)) + projectStamp();
+    const base = JSON.stringify([c.scenario, c.city, c.size, c.building, c.shape, c.duty, c.mode, c.tower, c.chw, c.kwAdj, c.tariff]) + JSON.stringify(state.scenarios.find((z) => z.id === c.scenario)) + projectStamp();
     return { key: base, hit: caseCache.get(base) };
   }
   var stampFor = null, stampText = "";
@@ -2786,13 +2844,13 @@ td:has(>.cellHelp)>input{vertical-align:middle}
     const blankable = (k, label, value2, lo, hi, hint) => `<label class="field"><span>${label}</span><input name="${k}" type="number" inputmode="decimal" step="any" min="${lo}" max="${hi}" value="${opt(value2)}" placeholder="${hint}"></label>`;
     showPanel(fresh ? "Add case" : "Edit case", `<div class="stack">${field("name", "Case name", c.name, 60)}
  ${select("scenario", "Equipment scenario", state.scenarios.map((z) => [z.id, z.name]), c.scenario)}
- ${section("Load and weather", "wave")}<div class="group">${select("city", "Weather", [["", "Project weather"], ...cities.map((v) => [v.wmo, v.city])], c.city)}${select("building", "Monthly load", [["", "Project load"], ...Object.entries(buildingProfiles).map(([k, v]) => [k, v.name])], c.building)}
+ ${section("Load and weather", "wave")}<div class="group">${select("city", "Weather", [["", "Project weather"], ...cities.map((v) => [v.wmo, v.city])], c.city)}${select("size", "Tower when the city changes", [["city", "Resize for that city"], ["", "Keep the scenario’s tower"]], c.size)}${select("building", "Monthly load", [["", "Project load"], ...Object.entries(buildingProfiles).map(([k, v]) => [k, v.name])], c.building)}
  ${select("shape", "Hourly load shape", [["", "Automatic"], ...Object.entries(loadShapes).map(([k, v]) => [k, v.name])], c.shape)}${blankable("duty", "Design duty · TR", c.duty, 1, 1e6, String(p.load))}</div>
  ${section("Controls and performance", "sliders")}<div class="group">${select("mode", "Chiller sequencing", [["", same], ["equal", "Equal loading"], ["optimal", "Minimum plant kW"]], c.mode)}${select("tower", "Tower and condenser pumps", [["", same], ["fixed", "Fans and flow at 100%"], ["auto", "Automatic fan and flow"]], c.tower)}${select("chw", "Chilled-water pumps", [["", same], ["const", "Constant kW"], ["vfd", "Variable speed"]], c.chw)}${blankable("kwAdj", "Chiller kW/TR change · %", c.kwAdj || null, -30, 50, "0")}</div>
  ${section("Money", "money")}<div class="group">${blankable("tariff", "Electricity · ₹/kWh", c.tariff, 0, 1e4, String(p.tariff))}${blankable("extra", "Extra first cost · ₹ lakh", c.extra || null, 0, 1e6, "0")}</div>
  <p class="hint">Blank fields keep the project value. Extra first cost is measured against the base case and gives simple payback.</p></div>`, fresh ? "Add case" : "Save case", (v) => {
       const num2 = (k, other) => v[k] === "" ? other : +v[k];
-      const next = { id: fresh ? Math.max(0, ...state.cases.map((x) => x.id)) + 1 : c.id, scenario: +v.scenario, name: v.name.trim(), city: v.city, building: v.building, shape: v.shape, duty: num2("duty", null), mode: v.mode, tower: v.tower, chw: v.chw, kwAdj: num2("kwAdj", 0), tariff: num2("tariff", null), extra: num2("extra", 0) };
+      const next = { id: fresh ? Math.max(0, ...state.cases.map((x) => x.id)) + 1 : c.id, scenario: +v.scenario, name: v.name.trim(), city: v.city, size: v.size, building: v.building, shape: v.shape, duty: num2("duty", null), mode: v.mode, tower: v.tower, chw: v.chw, kwAdj: num2("kwAdj", 0), tariff: num2("tariff", null), extra: num2("extra", 0) };
       if (fresh && state.cases.length >= 24) throw Error("Up to 24 cases.");
       casePlan(next);
       if (fresh) state.cases.push(next);
@@ -2854,12 +2912,18 @@ td:has(>.cellHelp)>input{vertical-align:middle}
   function towerCols(z, tw) {
     return [towerName(z), ...towerKeys.map((k) => !tw || k === "k" && z.tower.kind === "oem" ? "" : tw[k])];
   }
+  var levelOptions = designHours.map(([l, n], i) => [i, l + " · exceeded " + n + " h a year"]);
+  function cityPreview(z, t) {
+    const ds = cityDesign(t.city), cold = Math.max(t.floor, t.wb + t.ap), flow = t.cells * t.cellFlow;
+    return `<p><b>${esc(z.name)}</b> · ${esc(ds.st.city)} · ${esc(cityBasis(ds, t.cityLevel))}</p>` + table(["Tower design", "Value"], [["Air, wet / dry bulb", fmt(t.wb, 1) + " / " + fmt(ds.db[t.cityLevel], 1) + " °C"], ["Site altitude", fmt(t.alt) + " m"], ["Water to chillers", fmt(cold, 1) + " °C · " + fmt(t.ap, 1) + " K approach"], ["Water to tower", fmt(cold + t.range, 1) + " °C · " + fmt(t.range, 2) + " K range"], ["Water flow", fmt(flow, 1) + " L/s · " + t.cells + " cell" + (t.cells > 1 ? "s" : "")], ["Heat rejected", fmt(flow * cp * t.range) + " kW"], ["Required KaV/L", fmt(merkel(t.wb, t.ap, t.range, t.lg, t.alt), 3) + " at L/G " + fmt(t.lg, 2)], ["Fan input", fmt(t.fan * t.cells, 1) + " kW · from your fan kW per L/s"]], "compact") + cityChillers(z, t).map((m) => notice(esc(m), "amber")).join("");
+  }
   function towerSettings(draft = null) {
     if (!wcPlant(s)) return toast("Choose a scenario with a water-cooled chiller.");
     const t = draft || s.tower || { ...defaults(s), kind: "merkel" };
     const n = (k, l) => number(k, l, t[k], ...limits[k], ["cells", "fixedCells"].includes(k) ? 1 : "any");
     let body = `<div class="stack"><p class="sub"><b>${esc(s.name)}</b> · One shared tower bank for all water-cooled groups. This setting applies to this scenario only.</p>
  ${select("kind", "Performance model", [["simple", "Simple approach · group inputs"], ["merkel", "Merkel · design point"], ["oem", "OEM · approach map CSV"]], t.kind)}
+ <div id="towerCity" class="stack"><div class="group">${select("tcity", "Size for city", [["", "Enter own design point"], ...cities.map((v) => [v.wmo, v.city + " · " + v.state])], t.city || "")}${select("towerLevel", "Design wet bulb basis", levelOptions, t.cityLevel ?? p.towerBasis?.level ?? 0)}</div><div id="towerCityInfo" class="stack sub" aria-live="polite"></div></div>
  <div id="towerInputs" class="stack">
  <p class="hint">Tower settings replace group approach, fan power and water assumptions. Enter full-flow pump kW per chiller under Edit inputs. Check the illustrative starting values against your equipment.</p>
  ${draft ? notice("Transferred values are a draft: total dashboard flow and electrical fan kW were divided by the installed cell count, and condenser flow per TR was set so the chillers and the tower see the same flow. Verify cells, pump sizing, temperature limits and all remaining assumptions before applying. Blank optional fan or minimum ECWT fields retain the current scenario values.", "blue") : ""}
@@ -2888,6 +2952,8 @@ td:has(>.cellHelp)>input{vertical-align:middle}
       } else {
         const next = { ...t, kind: v.kind, control: v.control, evapModel: v.evapModel };
         if (v.kind === "merkel") next.alt = +v.alt;
+        next.city = v.kind === "merkel" ? v.tcity : "";
+        next.cityLevel = +v.towerLevel;
         for (const k in limits) if (!form.elements[k].disabled) next[k] = +v[k];
         if (next.kind === "oem" && v.oemFile?.size) {
           if (v.oemFile.size > 2e6) throw Error("Select a tower map below 2 MB.");
@@ -2905,8 +2971,30 @@ td:has(>.cellHelp)>input{vertical-align:middle}
       changed("Tower settings updated for " + s.name);
     });
     const form = $("#editForm");
-    function show() {
+    // Reads the form as it stands and refills the fields that the city and chillers decide.
+    function fillCity() {
+      const f = form.elements, id = f.tcity.value;
+      if (!id) return;
+      if (f.kind.value !== "merkel") f.kind.value = "merkel";
+      if (!f.control.value) f.control.value = "auto";
+      const base = { ...t, kind: "merkel" };
+      for (const k of Object.keys(limits)) if (f[k].value !== "" && f[k].validity.valid) base[k] = +f[k].value;
+      try {
+        const next = cityTower({ ...s, tower: base }, id, { level: +f.towerLevel.value });
+        for (const k of [...Object.keys(limits), "alt"]) f[k].value = next[k];
+        shown = next;
+      } catch (e) {
+        f.tcity.value = "";
+        toast(e.message);
+      }
+    }
+    let shown = t.city && t.kind === "merkel" ? t : null;
+    function show(e) {
+      if (["wb", "alt"].includes(e?.target.name)) form.elements.tcity.value = "";
       const kind = form.elements.kind.value;
+      $("#towerCity").hidden = kind === "oem";
+      const cityOn = kind === "merkel" && form.elements.tcity.value && shown;
+      $("#towerCityInfo").innerHTML = cityOn ? cityPreview(s, shown) + (p.weatherCity !== shown.city ? notice("Annual energy still uses the project weather" + (stationFor(p.weatherCity) ? " for " + esc(stationFor(p.weatherCity).city) : "") + ". Change it in Load & weather.", "blue") : "") : "";
       $("#towerInputs").hidden = !kind || kind === "simple";
       $("#merkelFields").hidden = kind !== "merkel";
       $("#oemFields").hidden = kind !== "oem";
@@ -2925,8 +3013,16 @@ td:has(>.cellHelp)>input{vertical-align:middle}
       for (const x of form.querySelectorAll("input[type=number]")) x.value = "";
       blankChoice(form.elements.kind);
       blankChoice(form.elements.control);
+      if (stationFor(p.weatherCity)) {
+        form.elements.tcity.value = p.weatherCity;
+        fillCity();
+      }
     }
     form.addEventListener("input", show);
+    form.addEventListener("change", (e) => {
+      if (["tcity", "towerLevel", "ap", "cells", "flowTR", "lg", "floor"].includes(e.target.name)) fillCity();
+      show();
+    });
     show();
   }
   function towerTemplate() {
@@ -2975,7 +3071,7 @@ td:has(>.cellHelp)>input{vertical-align:middle}
     }
   }
   function towerDesignPage() {
-    return title("Tower design dashboard", "Detailed cooling tower selection and performance", s ? scenarioSel() + btn("page:tower", "Annual tower model", "water", "small") : btn("page:overview", "Return to new study", "project", "small")) + '<div class="column">' + notice("Your cooling tower dashboard, with the Bell BCTI selection. <b>Load current Merkel design</b> sends this scenario’s tower and chiller table here. <b>Use design in ChillerLab</b> sends the tower back, and the annual energy follows from it.", "blue") + '<div class="row wrap">' + (s && wcPlant(s) ? btn("ctLoad", "Load current Merkel design", "water", "small") : '<p class="sub">Create or select a water-cooled scenario to transfer a design.</p>') + '</div><iframe id="ctFrame" title="Cooling tower performance dashboard" sandbox="allow-scripts allow-downloads allow-modals" style="width:100%;height:82dvh;min-height:560px;border:1px solid var(--line);border-radius:12px;background:white"></iframe></div>';
+    return title("Tower design dashboard", "Detailed cooling tower selection and performance", s ? scenarioSel() + btn("page:tower", "Annual tower model", "water", "small") : btn("page:overview", "Return to new study", "project", "small")) + '<div class="column">' + notice("Your cooling tower dashboard, with the Bell BCTI selection. <b>Load current Merkel design</b> sends this scenario’s tower and chiller table here. <b>Use design in ChillerLab</b> sends the tower back, and the annual energy follows from it.", "blue") + '<div class="row wrap">' + (s && wcPlant(s) ? btn("ctLoad", "Load current Merkel design", "water", "small") : '<p class="sub">Create or select a water-cooled scenario to transfer a design.</p>') + '</div><div class="group">' + select("ctCity", "Fill design air for city", [["", "Choose a city"], ...cities.map((v) => [v.wmo, v.city + " · " + v.state])], "") + select("ctLevel", "Design wet bulb basis", levelOptions, p.towerBasis?.level ?? 0) + '</div><iframe id="ctFrame" title="Cooling tower performance dashboard" sandbox="allow-scripts allow-downloads allow-modals" style="width:100%;height:82dvh;min-height:560px;border:1px solid var(--line);border-radius:12px;background:white"></iframe></div>';
   }
   function mountTowerDashboard() {
     const frame = $("#ctFrame");
@@ -2985,6 +3081,16 @@ td:has(>.cellHelp)>input{vertical-align:middle}
       if (v) dashboardMemory[key2] = JSON.parse(v);
     } catch {
     }
+    const city = $("[name=ctCity]"), level = $("[name=ctLevel]"), send = () => {
+      const ds = cityDesign(city.value), i = +level.value;
+      if (ds) frame.contentWindow.postMessage({ type: "ct-city", design: { twb: ds.wb[i], tdb: ds.db[i], wbtNow: ds.wb[i], alt: ds.st.elevation }, label: ds.st.city + ": " + cityBasis(ds, i) + " " + ds.wb[i] + " °C, dry bulb " + ds.db[i] + " °C, " + fmt(ds.st.elevation) + " m. Your approach, range, flow and L/G are unchanged." }, "*");
+    };
+    city.onchange = level.onchange = send;
+    // A dashboard that has never been used opens on the project's city.
+    if (!dashboardMemory["coolingtower.last"] && stationFor(p.weatherCity)) frame.addEventListener("load", () => {
+      city.value = p.weatherCity;
+      send();
+    }, { once: true });
     frame.srcdoc = dashboardDocument(dashboardMemory);
   }
   function ctStatus(message) {
@@ -3021,12 +3127,12 @@ td:has(>.cellHelp)>input{vertical-align:middle}
   });
   function towerPage() {
     const head = title("Cooling tower", "Heat rejection, fan control and condenser water", scenarioSel() + btn("page:towerDesign", "Design dashboard", "water", "small") + (wcPlant(s) ? editTower() : editBtn()));
-    if (!dynamic(s)) return head + `<div class="column"><section class="test-banner lesson"><div><div class="lessonTag">${towerName(s)}</div><h2>${wcPlant(s) ? "Model a shared cooling tower" : "Air-cooled equipment"}</h2><p>${wcPlant(s) ? "This option uses the group approach and fixed running auxiliaries. Open Tower settings to enable the Merkel model or import an OEM curve." : "Choose a water-cooled or hybrid option to calculate tower performance."}</p></div><div class="inline wrap">${towerExample()}${btn("page:guide", "How to use", "book", "small")}</div></section>
+    if (!dynamic(s)) return head + `<div class="column"><section class="test-banner lesson"><div><div class="lessonTag">${towerName(s)}</div><h2>${wcPlant(s) ? "Model a shared cooling tower" : "Air-cooled equipment"}</h2><p>${wcPlant(s) ? "This option uses the group approach and fixed running auxiliaries. Choose a city to fill the tower design, or import an OEM curve." : "Choose a water-cooled or hybrid option to calculate tower performance."}</p></div><div class="inline wrap">${wcPlant(s) ? btn("editTower", "Size for a city", "water", "primary small") : ""}${towerExample()}${btn("page:guide", "How to use", "book", "small")}</div></section>
  <div class="split">${card("1 · Enter a design point", "Set wet bulb, approach, range and water-to-air mass ratio (L/G). The Merkel model uses the four-point method from your dashboard.")}${card("2 · Compare controls", "Set flow limits, fan kW, installed cells and temperature constraints. Inspect plant power at the same load and wet bulb, then check the annual profile.")}</div></div>`;
     const t = s.tower, a = r.a, k = setup(t).k;
-    const mapInfo = t.kind === "oem" ? setup(t).map.axes.map((v, i) => ["WB", "Range", "Cell flow", "Speed"][i] + " " + v[0] + "–" + v.at(-1)).join(" · ") : "Design KaV/L " + fmt(k, 4) + " · " + t.ap + " K approach · " + t.range + " K range · L/G " + t.lg + " · " + (t.alt ?? 0) + " m altitude";
+    const sized = t.kind === "merkel" && cityDesign(t.city), mapInfo = (sized ? "Sized for " + esc(sized.st.city) + " · " + cityBasis(sized, t.cityLevel) + " " + t.wb + " °C · " : "") + (t.kind === "oem" ? setup(t).map.axes.map((v, i) => ["WB", "Range", "Cell flow", "Speed"][i] + " " + v[0] + "–" + v.at(-1)).join(" · ") : "Design KaV/L " + fmt(k, 4) + " · " + t.ap + " K approach · " + t.range + " K range · L/G " + t.lg + " · " + (t.alt ?? 0) + " m altitude");
     return head + `<div class="column twpage">
- <section class="test-banner twControl"><div class="row wrap"><div><div class="lessonTag">${towerName(s)} · ${modeName(s)}</div><h2>${esc(s.name)}</h2></div>${towerExample()}</div>
+ <section class="test-banner twControl"><div class="row wrap"><div><div class="lessonTag">${towerName(s)} · ${modeName(s)}</div><h2>${esc(s.name)}</h2></div><div class="inline wrap">${t.kind === "merkel" ? btn("editTower", sized ? "Change tower city" : "Size for a city", "water", "small") : ""}${towerExample()}</div></div>
  <div class="twInputs">${number("duty", "Cooling duty · TR", pointPct === "" ? "" : +targetTR().toFixed(6), 1e-6, p.load, "any", 'id="twDuty"')}${number("wb", "Wet bulb · °C", pointWB, 0, 50, "any", 'id="twWB"')}${number("db", "Dry bulb · °C", pointDB, -50, 65, "any", 'id="twDB"')}</div>
  <p>${mapInfo} · ${t.cells} cells × ${t.cellFlow} L/s · minimum ECWT ${t.floor} °C</p></section>
  <div id="twLive" class="column"></div>
@@ -3312,14 +3418,57 @@ td:has(>.cellHelp)>input{vertical-align:middle}
  ${select("shape", "Hourly load shape", Object.entries(loadShapes).map(([k, v]) => [k, v.name]), p.loadShape || (selected ? shapeFor(selected) : "flat"))}
  ${table(["Month", "Hours", "Load %"], months.map((m, i) => [m, hours[i], `<input aria-label="${m} load percentage" name="cl${i}" type="number" min="0" max="100" step="any" required value="${Number.isFinite(prof[i][2]) ? prof[i][2] : ""}">`]), "compact")}
  <label class="check"><input type="checkbox" name="illustrative" ${p.example ? "checked" : ""}>Load assumptions are illustrative</label>
- <p class="meta">The shape spreads each monthly average over day, night and weekend hours and follows the dry bulb. The monthly average is kept. Shapes are planning assumptions. Import a full hourly CSV for measured loads.</p></div>`, "Apply city & loads", (v) => {
+ <p class="meta">The shape spreads each monthly average over day, night and weekend hours and follows the dry bulb. The monthly average is kept. Shapes are planning assumptions. Import a full hourly CSV for measured loads.</p>
+ ${section("Cooling tower", "water")}
+ <label class="check"><input type="checkbox" name="sizeTower" ${p.towerBasis?.on === false ? "" : "checked"}>Size cooling towers for this city</label>
+ <div id="cityTowerFields" class="stack"><div class="group">${select("towerLevel", "Design wet bulb basis", levelOptions, p.towerBasis?.level ?? 0)}${number("towerAp", "Design approach · K", p.towerBasis?.ap ?? (s && dynamic(s) ? s.tower.ap : 3.5), 1, 15)}</div><div id="cityTowerInfo" class="stack sub" aria-live="polite"></div></div></div>`, "Apply city & loads", (v) => {
       const st = stationFor(v.city);
       if (!st) throw Error("Select a city weather station.");
       const data = shapeLoads(cityProfile(st.wmo, months.map((_, i) => Number(v["cl" + i]))), v.shape);
       cityBinMonth = -1;
-      installProfile(data, st.city + " · TMYx 2011–2025", !!selected || !!v.illustrative, { weatherCity: st.wmo, loadShape: v.shape, buildingTemplate: selected, assumedWeather: false, profileSource: "City TMYx · 8,760 hourly weather records" });
+      const basis = { on: !!v.sizeTower, level: +v.towerLevel, ap: v.towerAp === void 0 ? p.towerBasis?.ap ?? 3.5 : +v.towerAp }, before = state.scenarios.map((z) => z.tower);
+      let sized = 0;
+      if (basis.on) state.scenarios.map((z) => cityTower(z, st.wmo, basis)).forEach((t, i) => {
+        if (t) state.scenarios[i].tower = t, sized++;
+      });
+      const point = [pointWB, pointDB, pointPct];
+      if (basis.on) {
+        const ds = cityDesign(st.wmo);
+        [pointWB, pointDB] = [ds.wb[basis.level], ds.db[basis.level]];
+        if (pointPct === "") pointPct = 100;
+      }
+      try {
+       installProfile(data, st.city + " · TMYx 2011–2025", !!selected || !!v.illustrative, { weatherCity: st.wmo, loadShape: v.shape, buildingTemplate: selected, assumedWeather: false, profileSource: "City TMYx · 8,760 hourly weather records", towerBasis: basis });
+      } catch (e) {
+        state.scenarios.forEach((z, i) => z.tower = before[i]);
+        [pointWB, pointDB, pointPct] = point;
+        throw e;
+      }
+      if (sized) {
+        state.scenarios.forEach((z, i) => z.tower !== before[i] && resetReview(z, [1, 3]));
+        save();
+        toast(st.city + " weather applied. Cooling tower sized in " + sized + " scenario" + (sized > 1 ? "s." : "."));
+      }
     });
+    const towerInfo = () => {
+      const f = form.elements, id = f.city.value, on = f.sizeTower.checked, ds = cityDesign(id), level = +f.towerLevel.value;
+      $("#cityTowerFields").hidden = !on;
+      f.towerAp.disabled = !on;
+      let html = "";
+      if (on && ds) {
+        const kept = state.scenarios.filter((z) => wcPlant(z) && z.tower?.kind === "oem").length;
+        try {
+          const t = s && f.towerAp.value && f.towerAp.validity.valid ? cityTower(s, id, { level, ap: +f.towerAp.value }) : null;
+          html = t ? cityPreview(s, t) + (state.scenarios.length > 1 ? "<p>Every water-cooled scenario gets a tower sized the same way.</p>" : "") : `<p>${esc(ds.st.city)}: ${cityBasis(ds, level)} ${fmt(ds.wb[level], 1)} °C with ${fmt(ds.db[level], 1)} °C dry bulb, ${fmt(ds.st.elevation)} m altitude.${s ? "" : " The tower is sized when you create a water-cooled scenario."}</p>`;
+        } catch (e) {
+          html = notice(esc(e.message));
+        }
+        if (kept) html += `<p>${kept} scenario${kept > 1 ? "s keep their" : " keeps its"} manufacturer tower map.</p>`;
+      }
+      $("#cityTowerInfo").innerHTML = html;
+    };
     const form = $("#editForm"), describe2 = () => {
+      towerInfo();
       $("#cityStation").innerHTML = stationInfo(stationFor(form.elements.city.value));
       const t = profileTemplate(selected);
       $("#cityTemplateInfo").textContent = t ? "Illustrative monthly load assumption · " + t.description : "Enter project-specific monthly average loads.";
@@ -3327,6 +3476,7 @@ td:has(>.cellHelp)>input{vertical-align:middle}
       form.elements.illustrative.disabled = !!t;
     };
     form.elements.city.onchange = describe2;
+    for (const k of ["sizeTower", "towerLevel", "towerAp"]) form.elements[k].addEventListener("input", towerInfo);
     form.elements.cityTemplate.onchange = () => {
       selected = form.elements.cityTemplate.value;
       const t = profileTemplate(selected);
@@ -3512,6 +3662,8 @@ td:has(>.cellHelp)>input{vertical-align:middle}
       if (data.reduce((a, b) => a + b.qty, 0) <= +v.spare) throw Error("At least one unit must be available for duty.");
       if (data.reduce((a, b) => a + b.qty, 0) > 50) throw Error("This study supports up to 50 chillers per scenario.");
       const obj = { ...z, ...data[0], extra: data.slice(1), id, name: v.name.trim(), spare: +v.spare, reserve: Math.max(0, banks.findIndex((b) => b.dataset.uid === v.reserve)), stage: +v.stage, loss: +v.loss, mode: v.mode, ecwtMin: +v.ecwtMin, chwMode: v.chwMode, chwFixed: +v.chwFixed, kwAdj: +v.kwAdj };
+      const sizedFor = fresh ? p.towerBasis?.on && p.weatherCity : obj.tower?.kind === "merkel" && obj.tower.city && Math.abs(wetDuty(obj) - wetDuty(z)) > 1e-6 && obj.tower.city;
+      if (sizedFor && wcPlant(obj)) obj.tower = cityTower(obj, sizedFor, fresh ? p.towerBasis : { level: obj.tower.cityLevel });
       if (fresh) {
         obj.demand = p.demand ? +v["q" + id] : 0;
         obj.sources = {};
@@ -3915,7 +4067,11 @@ td:has(>.cellHelp)>input{vertical-align:middle}
     if (z.buildingTemplate || z.assumedWeather) z.example = true;
     let ids = /* @__PURE__ */ new Set();
     for (const scen of x.scenarios) {
-      if (scen.tower) validateTower(scen.tower);
+      if (scen.tower) {
+        validateTower(scen.tower);
+        if (!stationFor(scen.tower.city)) scen.tower.city = "";
+        if (![0, 1, 2].includes(scen.tower.cityLevel)) scen.tower.cityLevel = 0;
+      }
       check3((scen.ecwtMin === void 0 || numberOK(scen.ecwtMin, 5, 35)) && ["const", "vfd", void 0].includes(scen.chwMode) && (scen.chwFixed === void 0 || numberOK(scen.chwFixed, 0, 100)) && (scen.kwAdj === void 0 || numberOK(scen.kwAdj, -30, 50)));
       check3(Number.isSafeInteger(scen.id) && scen.id > 0 && !ids.has(scen.id) && stringOK(scen.name) && [0, 1].includes(scen.spare));
       ids.add(scen.id);
@@ -3955,6 +4111,8 @@ td:has(>.cellHelp)>input{vertical-align:middle}
     check3(ids.has(x.active));
     check3(["entered", "peak", void 0].includes(z.demandBasis) && (z.pf === void 0 || numberOK(z.pf, 0.5, 1)));
     if (z.loadShape && !Object.hasOwn(loadShapes, z.loadShape)) delete z.loadShape;
+    const tb = z.towerBasis;
+    if (tb && !(typeof tb.on === "boolean" && [0, 1, 2].includes(tb.level) && numberOK(tb.ap, 1, 15))) delete z.towerBasis;
     x.cases = cleanCases(x.cases, ids);
     return x;
   }
@@ -3968,7 +4126,7 @@ td:has(>.cellHelp)>input{vertical-align:middle}
  <p>These are steady-state estimates. They exclude start counts, minimum run times, changing hydraulic limits and control delays. Water and demand charges do not determine the dispatch.</p>
  <p>Simple curves use the entered kW/TR or interpolate between the four load points. The 25% rate is held below 25%. The rate multiplier is 1 + power slope × (temperature − design temperature) / 100.</p>
  <h3>Power maps</h3><p>Map temperature and load interpolate linearly between available points. No extrapolation or bridging a blank. A row in kW divides by available TR × load fraction. COP in W/W converts to 3.51685/COP and EER in Btu/Wh to 12/EER. Check the median against the audit screen of 0.25 to 2.0 kW/TR. No IPLV, NPLV, ISEER or BEE label is inferred.</p>
- <h3>Shared cooling tower</h3><p>Choose Cooling tower → Tower settings. The Merkel model uses the same four-point method as the Tower design dashboard. The OEM map uses supplied approach data instead. Both use shared cells, actual heat rejection, variable flow, fan speed and temperature limits. See Cooling tower for equations and assumptions. A dynamic scenario switches the Dispatch lab to common wet bulb for all options. Simple options then use their group approach.</p>
+ <h3>Shared cooling tower</h3><p>Choose Cooling tower → Tower settings. The Merkel model uses the same four-point method as the Tower design dashboard. The OEM map uses supplied approach data instead. Both use shared cells, actual heat rejection, variable flow, fan speed and temperature limits. See Cooling tower for equations and assumptions. Choosing a city sizes the Merkel tower for it: design wet bulb and altitude come from the station, water flow from the duty chillers, and range from their heat rejection at the design condenser temperature. Approach and L/G stay as entered. Fan kW keeps your kW per L/s, so confirm it with the tower supplier. A dynamic scenario switches the Dispatch lab to common wet bulb for all options. Simple options then use their group approach.</p>
  <h3>Hourly load shape</h3><p>City weather supplies 8,760 hours. The chosen shape spreads each month’s average load over weekday, Saturday and Sunday hours, then adjusts it with the dry bulb. Each monthly average is kept and no hour exceeds 100%. Tower scenarios solve hours of nearly equal load and weather together. Against solving every hour separately the annual kWh differs by less than 0.1% in our test.</p><h3>Annual cases</h3><p>Each case starts from a scenario and changes only what you select: weather, load pattern, duty, sequencing, tower control, pumping, chiller kW/TR or tariff. Savings are against the first case. Simple payback is extra cost divided by annual saving.</p><h3>NPLV points</h3><p>AHRI part-load points are rated with colder condenser water or air. The app divides them by 1 + power slope × (AHRI temperature − design temperature) / 100 before use.</p><h3>Simple model · weather and water</h3><p>Wet bulb uses the moist-air energy balance above freezing, assuming 101.325 kPa if pressure is absent. Dew point converts to relative humidity by the Magnus approximation. EPW import uses each month’s average load. Check imported data separately for site representativeness and duplicates.</p>
  <p>ECWT = wet bulb + base approach + extra approach × (27 − wet bulb)/7, but never below the scenario’s minimum ECWT. The extra term is zero for fixed approach. Heat rejection in kWh = 3.51685 × TR-hours + chiller kWh. Evaporation in kL = rejected kWh × latent share × 3,600 / (2,440 × 1,000). Makeup = evaporation × cycles / (cycles − 1). Blowdown and drift are combined.</p>
  <h3>Whole-plant results</h3><p>Sum the chiller, chilled-water (CHW) and condenser-water (CW) pump and tower fan kWh. Divide by delivered TR-hours for seasonal plant kW/TR. Annual cost = kWh × electricity tariff + makeup × water rate + 12 × demand rate × supplied incremental monthly demand. Costs exclude taxes, maintenance and capital.</p>

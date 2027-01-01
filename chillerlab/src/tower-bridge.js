@@ -14,6 +14,10 @@ transferButton.addEventListener('click',function(){
 window.addEventListener('message',function(e){
  if(e.source!==parent||!e.data)return;
  if(e.data.type==='ct-status'){transferMsg.textContent=String(e.data.message);}
+ if(e.data.type==='ct-city'){
+   var q=snapshot();Object.assign(q.S,e.data.design);restore(q);flushSave();
+   transferMsg.textContent=String(e.data.label);
+ }
  if(e.data.type==='ct-load'){
    var d=snapshot(),c=e.data.chiller;d.S=Object.assign({},d.S,e.data.design,{flowMode:'flow',lgMode:'direct'});
    if(c){d.S.cap=c.cap;d.chl=c.chl;}
