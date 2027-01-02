@@ -1380,10 +1380,10 @@ td:has(>.cellHelp)>input{vertical-align:middle}
       if (out.normal + 1e-6 < p2.load) issue("Available duty capacity is below the design load.", tons(out.normal) + " available · " + tons(p2.load) + " required · " + tons(p2.load - out.normal) + " short. Check duty units and derating.", "equipment", "qty");
       if (!out.design || dynamic(s2) && !out.design.ok) issue(dynamic(s2) ? "No feasible tower and chiller operating point at design duty." : "No valid power point at design duty with this control strategy.", design, controls, "method", mapGroup);
       if (s2.spare) {
-        const outageInfo = "Worst outage · " + (out.remaining == null ? "capacity unknown" : tons(out.remaining) + " remaining") + " · " + tons(p2.critical) + " critical duty" + (out.margin == null ? "" : " · " + tons(out.margin) + " margin");
+        const outageInfo = "Worst outage · " + (out.remaining == null ? "capacity unknown" : tons(out.remaining) + " remaining") + " · " + tons(p2.critical) + " critical duty" + (out.margin == null ? "" : " · " + tons(out.margin) + " spare");
         if (out.margin == null || out.margin < -1e-6) issue("N+1 capacity falls short or is unverified for at least one outage.", outageInfo + ". Check the standby quantity and unit sizes.", "equipment", "qty");
         else if (!out.pass) issue("Critical duty cannot be dispatched after every outage.", outageInfo + ". Check operating limits for " + out.cases.filter((x) => !x.feasible).map((x) => "G" + (x.i + 1) + " offline").join(", ") + ".", controls, "method");
-        if (out.margin != null && Math.abs(out.margin) < 1e-6) warnings.push(outageInfo + ". No spare capacity margin remains.");
+        if (out.margin != null && Math.abs(out.margin) < 1e-6) warnings.push(outageInfo + ". No spare capacity remains.");
       }
     }
     const profileAction = p2.profile.length === 12 ? "monthly" : "import";
@@ -1696,7 +1696,7 @@ td:has(>.cellHelp)>input{vertical-align:middle}
     reserve: ["Standby group", "Identify which group provides the unit held out of normal dispatch. The selected unit is already included in the installed quantity.", "For one 800 TR duty machine and two 400 TR units with one spare, reserve from the 400 TR group."],
     stage: ["Equal stage-up threshold", "Percentage of available online capacity used to decide when to start another unit under equal loading. Minimum plant kW uses its own search.", "At 95%, a 400 TR unit reaches the threshold at 380 TR."],
     loss: ["Plant derating", "Percentage reduction in available capacity applied to the scenario. Avoid counting losses already included in the performance data.", "5% reduces 400 TR to 380 TR."],
-    testLoss: ["Capacity reduction trial", "Temporarily test a loss of cooling capacity. The study changes only when you choose Apply to scenario.", "Try 5% and inspect each outage margin."],
+    testLoss: ["Capacity reduction trial", "Temporarily test a loss of cooling capacity. The study changes only when you choose Apply to scenario.", "Try 5% and inspect the spare capacity after each outage."],
     qty: ["Installed quantity", "Count identical chillers in this group, including a standby machine if present. Create another group for a different size or performance curve.", "For two identical 600 TR machines, enter 2."],
     tr: ["TR per chiller", "Enter cooling capacity for one machine. Blank TR cells in the CEFT grid use this value.", "For two 600 TR chillers, enter 600 here and 2 for quantity."],
     cool: ["Condenser type", "Water-cooled equipment uses condenser water and tower inputs. Air-cooled equipment uses ambient dry bulb. Check compressor and performance inputs after switching.", "Select Water-cooled for a condenser connected to an evaporative tower."],
@@ -2239,7 +2239,7 @@ td:has(>.cellHelp)>input{vertical-align:middle}
       "Check capacity and standby duty",
       "Capacity test",
       [
-        "Open <b>Capacity test</b> for each option. Compare normal available capacity with the scenario duty. Under <b>Outage cases</b>, check the remaining TR and margin when each unit is removed.",
+        "Open <b>Capacity test</b> for each option. Compare normal available capacity with the scenario duty. Under <b>Outage cases</b>, check the remaining TR and spare TR when each unit is removed.",
         "Try <b>Test 5% reduction</b> to examine sensitivity. Only <b>Apply to scenario</b> saves the reduction and changes annual results.",
         "For example, 800 + 400 TR on duty with one 400 TR spare leaves only 800 TR if the largest unit fails. Against a critical requirement of 1,200 TR, that is a 400 TR shortfall."
       ],
@@ -2608,7 +2608,7 @@ td:has(>.cellHelp)>input{vertical-align:middle}
     const links = pages.map(([a, icon, label]) => nav("page:" + a, icon, label, a === "scenarios" ? state.scenarios.length : a === "validation" ? r.errors.length : "", active === a, a === "validation"));
     $("#side").innerHTML = `<div class="brand">${logo}<span>Chiller<span>Lab</span></span><span class="mobile">${iconBtn("menu", "close", "Close navigation")}</span></div>
  <nav><div class="nav-label">Workspace</div>${links.slice(0, 4).join("") + links.at(-1)}<div class="nav-label">Engineering</div>${links.slice(4, -1).join("")}</nav>
- <div class="bottom">${nav("data", "database", "Data & backups")}${nav("guide", "book", "Calculation guide")}<div class="user"><div class="avatar">CL</div><div><b>ChillerLab</b><small>Version 2.1 · offline</small></div></div></div>`;
+ <div class="bottom">${nav("data", "database", "Data & backups")}${nav("guide", "book", "Calculation guide")}<div class="user"><div class="avatar">CL</div><div><b>ChillerLab</b><small>Version 2.1.2 · offline</small></div></div></div>`;
     $("#bar").innerHTML = `<div class="mobile">${iconBtn("menu", "menu", "Open navigation")}</div><button class="project" data-do="projectMenu" aria-label="Project settings">${ico("project", 21)}<span class="truncate">${esc(p.name)}</span>${ico("chevron", 16)}</button><div class="topactions"><button class="saved" data-do="data">${ico(stored ? "save" : "alert", 17)}${stored ? "Saved locally" : "Not saved"}</button>${btn("export", "Export" + ico("chevron", 14), "report")}${btn("new", '<span class="hidden-sm">New scenario</span>', "plus", "primary compact-add", 'aria-label="New scenario"')}</div>`;
     let se = $("#storageError");
     se.hidden = stored;
@@ -2628,7 +2628,7 @@ td:has(>.cellHelp)>input{vertical-align:middle}
     return `<section class="hero"><div class="hero-left">
  <div class="inline equip">${ico("snow", 18)}${desc(s).length > 57 ? groups(s).length + " chiller groups" : esc(desc(s))}</div>
  <div class="inline machine">${config(s).length > 24 ? count(s) + " chillers" : config(s)} ${chip("N+" + s.spare)}</div>
- <div class="hero-bottom"><div><span>Installed</span><strong>${tr(r.out.installed)}</strong></div><div><span>Design load</span><strong>${tr(p.load)}</strong></div><button data-do="page:capacity" title="Test the capacity margin"><span>${s.spare ? "N+1 margin" : "Duty margin"} ${ico("info", 13)}</span><strong class="inline ${margin === null || margin <= 0 ? "warning" : ""}">${margin !== null && margin > 0 ? "+" : ""}${tr(margin)}${margin !== null && margin <= 0 ? ico("alert", 16) : ""}</strong></button></div></div>
+ <div class="hero-bottom"><div><span>Installed</span><strong>${tr(r.out.installed)}</strong></div><div><span>Design load</span><strong>${tr(p.load)}</strong></div><button data-do="page:capacity" title="${s.spare ? spareLabel : "Test the capacity margin"}"><span>${s.spare ? "Spare after one fails" : "Duty margin"} ${ico("info", 13)}</span><strong class="inline ${margin === null || margin <= 0 ? "warning" : ""}">${margin !== null && margin > 0 ? "+" : ""}${tr(margin)}${margin !== null && margin <= 0 ? ico("alert", 16) : ""}</strong></button></div></div>
  ${plant(s)}<span class="illustr">${r.reviewed ? "Reviewed" : "Illustrative"}</span></section>`;
   }
   function kpis() {
@@ -2875,6 +2875,8 @@ td:has(>.cellHelp)>input{vertical-align:middle}
     $("#paper").innerHTML = out + `<section><h2>Basis and limits</h2>${notes.map((w) => "<p>" + esc(w) + "</p>").join("")}<p>Confirm equipment data, tower selection, controls and site loads before committing to performance.</p></section>` + profileAssumptions(true);
     window.ChillerHost ? window.ChillerHost.printPage() : window.print();
   }
+  // Cooling left with the worst single unit offline, less the critical load.
+  var spareLabel = "Spare capacity after one chiller fails";
   function compare() {
     const ranked = rank(results), winner = ranked[0], best = (v) => ranked.includes(v) && v.a.cost === winner.a.cost;
     const row2 = (k, fn) => [k, ...results.map(fn)];
@@ -2888,7 +2890,8 @@ td:has(>.cellHelp)>input{vertical-align:middle}
       row2("Standby", (v) => "N+" + v.s.spare),
       row2("Duty available", (v) => tr(v.out.normal)),
       row2("One unit offline", (v) => tr(v.out.remaining)),
-      row2("Outage margin", (v) => tr(v.out.margin)),
+      row2("Critical load", () => tr(p.critical)),
+      row2(spareLabel, (v) => tr(v.out.margin)),
       row2("Cooling delivered", (v) => v.valid ? fmt(v.a.delivered) + " TR·h" : "—"),
       row2("Unmet hours", (v) => !v.valid ? "Unknown" : fmt(v.a.miss + v.a.gap)),
       row2("Annual energy", (v) => v.valid ? fmt(v.a.energy) + " kWh" : "—"),
@@ -3506,9 +3509,9 @@ td:has(>.cellHelp)>input{vertical-align:middle}
   function capacityView(loss) {
     let o = outage(s, p, loss);
     if (o.remaining == null) return notice("Design temperature is outside the capacity map.");
-    return `<div class="cap-result"><div><small>Available after outage</small><b>${tr(o.remaining)}</b></div><div class="${o.margin < 0 ? "negative" : ""}"><small>Critical duty margin</small><b>${tr(o.margin)}</b></div></div>
+    return `<div class="cap-result"><div><small>Available after outage</small><b>${tr(o.remaining)}</b></div><div class="${o.margin < 0 ? "negative" : ""}"><small>${spareLabel}</small><b>${tr(o.margin)}</b></div></div>
  <div class="row sub"><span>Critical load covered</span><b>${fmt(o.remaining / p.critical * 100, 1)}%</b></div><div class="scale"><div style="width:${Math.min(100, o.remaining * 100 / p.critical)}%"></div></div>
- ${notice(o.margin < -1e-5 ? "Shortfall of <b>" + tr(-o.margin) + "</b> if one unit is unavailable." : !o.pass ? "At least one outage cannot serve the critical load within the available performance data." : o.margin < 1e-5 ? "Exactly meets critical duty with no spare margin." : "Critical duty is covered at these inputs.", o.pass && o.margin > 1e-5 ? "green" : "")}
+ ${notice(o.margin < -1e-5 ? "Shortfall of <b>" + tr(-o.margin) + "</b> if one unit is unavailable." : !o.pass ? "At least one outage cannot serve the critical load within the available performance data." : o.margin < 1e-5 ? "Exactly meets critical duty with no spare capacity." : "Critical duty is covered at these inputs.", o.pass && o.margin > 1e-5 ? "green" : "")}
  <div class="spaced">${list([["Installed nameplate", tr(o.installed)], ["Normal duty capacity", tr(o.normal)], ["Critical requirement", tr(p.critical)], ["Design conditions", groups(s).map((g) => fmt(g.temp, 1) + " °C " + (g.cool === "Water" ? "ECWT" : "DB")).join(" / ")]])}</div>`;
   }
   function capacity() {
@@ -3519,7 +3522,7 @@ td:has(>.cellHelp)>input{vertical-align:middle}
   }
   function outRows(loss) {
     const o = outage(s, p, loss);
-    return table(["Offline", "Lost TR", "Remaining", "Margin", "Duty"], o.cases.flatMap((k) => Array.from({ length: k.qty }, (_, j) => ["G" + (k.i + 1) + " · " + (j + 1), fmt(k.cap, 1), tr(k.remaining), tr(k.margin), k.feasible ? "Pass" : "Check"])), "compact");
+    return table(["Offline", "Lost TR", "Remaining", "Spare", "Duty"], o.cases.flatMap((k) => Array.from({ length: k.qty }, (_, j) => ["G" + (k.i + 1) + " · " + (j + 1), fmt(k.cap, 1), tr(k.remaining), tr(k.margin), k.feasible ? "Pass" : "Check"])), "compact");
   }
   var fixLabels = { project: "Project duty", equipment: "Edit scenario", tower: "Tower settings", monthly: "Monthly load & weather", import: "Import weather & load" };
   function fixCard(f, i) {
@@ -4011,7 +4014,7 @@ td:has(>.cellHelp)>input{vertical-align:middle}
   }
   function printReport() {
     const a = r.a, ok = r.valid;
-    let rows = [["Installed", tr(r.out.installed)], ["Design duty", tr(p.load)], ["Critical duty", tr(p.critical)], ["One unit offline", tr(r.out.remaining)], ["Outage margin", tr(r.out.margin)]];
+    let rows = [["Installed", tr(r.out.installed)], ["Design duty", tr(p.load)], ["Critical duty", tr(p.critical)], ["One unit offline", tr(r.out.remaining)], [spareLabel, tr(r.out.margin)]];
     if (ok) rows.push(["Annual cooling", fmt(a.delivered) + " TR·h"], ["Unmet load", fmt(a.unmet) + " TR·h"], ["Seasonal plant efficiency", fmt(r.eff, 3) + " kW/TR"], ["Plant electricity", fmt(a.energy) + " kWh"], ["Tower makeup", fmt(a.water) + " kL"], ["Energy charge", cash(a.electric)], ["Water charge", cash(a.waterBill)], ["Demand charge", p.demand ? cash(a.demandBill) : "Excluded"], ["Annual utility cost", cash(a.cost)]);
     $("#paper").innerHTML = `<div class="reporthead"><b>ChillerLab · Plant study</b><span>${stamp()}</span></div><h1>${esc(p.name)} · ${esc(s.name)}</h1>
  <p><b>${config(s)} · ${desc(s)} · N+${s.spare}</b></p>
@@ -4471,7 +4474,7 @@ td:has(>.cellHelp)>input{vertical-align:middle}
   document.fonts.ready.then(drawChart);
   function compareCSV() {
     const ranked = rank(results), winner = ranked[0];
-    const labels = ["Scenario", "Equipment", "Count", "Configuration", "Controls", "Tower", "Standby", "Project_TR", "Study_TR", "Critical_TR", "Normal_available_TR", "One_out_TR", "Margin_TR", "Delivered_TRh", "Unmet_hours", "Energy_kWh", "Seasonal_kW_per_TR", "Tower_water_kL", "Energy_INR", "Water_INR", "Demand_INR", "Annual_INR", "Checks", "Ranking", "Basis"];
+    const labels = ["Scenario", "Equipment", "Count", "Configuration", "Controls", "Tower", "Standby", "Project_TR", "Study_TR", "Critical_TR", "Normal_available_TR", "One_out_TR", "Spare_after_one_fails_TR", "Delivered_TRh", "Unmet_hours", "Energy_kWh", "Seasonal_kW_per_TR", "Tower_water_kL", "Energy_INR", "Water_INR", "Demand_INR", "Annual_INR", "Checks", "Ranking", "Basis"];
     const rows = results.map((v) => [v.s.name, desc(v.s), count(v.s), config(v.s), modeName(v.s), towerName(v.s), "N+" + v.s.spare, p.full, p.load, p.critical, v.out.normal, v.out.remaining, v.out.margin, ...v.valid ? [v.a.delivered, v.a.miss, v.a.energy, v.eff, v.a.water, v.a.electric, v.a.waterBill, v.a.demandBill, v.a.cost] : Array(9).fill(""), v.errors.join(" ") || "Passed", v.errors.length ? "Excluded" : !winner ? "Pending" : v.a.cost === winner.a.cost ? "Lowest cost" : "Eligible", v.reviewed ? "Reviewed estimate" : "Illustrative"]);
     const encode = (x) => {
       if (typeof x === "number") return String(+x.toFixed(4));
